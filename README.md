@@ -29,6 +29,31 @@ Comptes de test du realm `collector` (développement uniquement) :
 
 Le realm et les bases ne sont créés qu'au premier démarrage. Pour tout réinitialiser : `docker compose down -v`.
 
+### Service `clients` (profils)
+
+Prérequis supplémentaire : Java 25 (pour lancer les tests ou le service hors Docker).
+
+```bash
+# Tests (unitaires + API sur un PostgreSQL éphémère via Testcontainers)
+cd services/clients && ./mvnw test
+
+# Appeler l'API avec un vrai token Keycloak
+TOKEN=$(curl -s -X POST http://localhost:8180/realms/collector/protocol/openid-connect/token \
+  -d client_id=collector-dev-cli -d grant_type=password \
+  -d username=acheteur@collector.test --data-urlencode 'password=Acheteur#2026' | jq -r .access_token)
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8081/clients/me
+```
+
+| Méthode | Chemin | Rôle requis | Description |
+| --- | --- | --- | --- |
+| GET | `/clients/me` | ACHETEUR | Profil de la personne connectée (créé à la première visite) |
+| PUT | `/clients/me` | ACHETEUR | Modifier pseudo, prénom, nom, langue |
+| PUT | `/clients/me/interets` | ACHETEUR | Remplacer la liste des centres d'intérêt |
+| GET | `/actuator/health` | public | État du service |
+
+Pour lancer le service hors Docker (développement) : `docker compose stop clients`, puis `./mvnw spring-boot:run` dans `services/clients`.
+
 ## Membres
 Fouade
 Myrieme
