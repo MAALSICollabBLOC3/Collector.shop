@@ -74,14 +74,27 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD}
-    # Exposé temporairement pour tester l'étape 2 ; une fois la gateway en place,
-    # seul son port sera publié.
-    ports:
-      - "127.0.0.1:8081:8081"
+    # Aucun port publié : le service n'est joignable que via la gateway.
     depends_on:
       postgres:
         condition: service_healthy
       keycloak:
+        condition: service_healthy
+    networks: [collector]
+
+  gateway:
+    build: ../gateway
+    image: collector/gateway:dev
+    container_name: collector-gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    # Seule porte d'entrée de l'API
+    ports:
+      - "8080:8080"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      clients:
         condition: service_healthy
     networks: [collector]
 

@@ -11,13 +11,16 @@ Prérequis : Docker (avec Docker Compose v2).
 ```bash
 cd docker
 cp .env.example .env          # puis changer les mots de passe
-docker compose up -d
-docker compose ps             # attendre "healthy" sur postgres et keycloak
+docker compose up -d --build  # construit les images des services puis démarre tout
+docker compose ps             # attendre "healthy" partout
 ```
 
 | Composant | Adresse |
 | --- | --- |
+| **API (gateway)** | http://localhost:8080/api/... : seule porte d'entrée de l'API |
 | Console Keycloak | http://localhost:8180 (identifiants : `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` du `.env`) |
+
+Les services métier (`clients`, …) ne publient aucun port : ils ne sont joignables que via la gateway.
 
 Comptes de test du realm `collector` (développement uniquement) :
 
@@ -42,17 +45,26 @@ TOKEN=$(curl -s -X POST http://localhost:8180/realms/collector/protocol/openid-c
   -d client_id=collector-dev-cli -d grant_type=password \
   -d username=acheteur@collector.test --data-urlencode 'password=Acheteur#2026' | jq -r .access_token)
 
-curl -H "Authorization: Bearer $TOKEN" http://localhost:8081/clients/me
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/clients/me
 ```
 
-| Méthode | Chemin | Rôle requis | Description |
+| Méthode | Chemin (via la gateway) | Rôle requis | Description |
 | --- | --- | --- | --- |
-| GET | `/clients/me` | ACHETEUR | Profil de la personne connectée (créé à la première visite) |
-| PUT | `/clients/me` | ACHETEUR | Modifier pseudo, prénom, nom, langue |
-| PUT | `/clients/me/interets` | ACHETEUR | Remplacer la liste des centres d'intérêt |
-| GET | `/actuator/health` | public | État du service |
+| GET | `/api/clients/me` | ACHETEUR | Profil de la personne connectée (créé à la première visite) |
+| PUT | `/api/clients/me` | ACHETEUR | Modifier pseudo, prénom, nom, langue |
+| PUT | `/api/clients/me/interets` | ACHETEUR | Remplacer la liste des centres d'intérêt |
 
-Pour lancer le service hors Docker (développement) : `docker compose stop clients`, puis `./mvnw spring-boot:run` dans `services/clients`.
+### Gateway
+
+Point d'entrée unique (Spring Cloud Gateway) : routage `/api/<service>/**` vers le service, vérification du JWT, CORS (origine autorisée : `http://localhost:4200`).
+
+```bash
+cd gateway && ./mvnw test     # routage, sécurité et CORS
+```
+
+### Développement hors Docker
+
+Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneur (`docker compose stop gateway` ou `clients`), puis `./mvnw spring-boot:run` dans son dossier. En local, la gateway route vers `http://localhost:8081` : lancer alors aussi `clients` en local.
 
 ## Membres
 Fouade
