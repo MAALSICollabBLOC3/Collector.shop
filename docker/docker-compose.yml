@@ -98,6 +98,24 @@ services:
         condition: service_healthy
     networks: [collector]
 
+  frontend:
+    build: ../frontend
+    image: collector/frontend:dev
+    container_name: collector-frontend
+    environment:
+      # Adresses vues par le NAVIGATEUR (pas par les conteneurs)
+      API_URL: http://localhost:8080/api
+      API_ORIGIN: http://localhost:8080
+      OIDC_AUTHORITY: http://localhost:8180/realms/collector
+      AUTH_ORIGIN: http://localhost:8180
+      OIDC_CLIENT_ID: collector-frontend
+    ports:
+      - "4200:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks: [collector]
+
 volumes:
   postgres-data:
 

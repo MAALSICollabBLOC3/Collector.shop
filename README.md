@@ -17,6 +17,7 @@ docker compose ps             # attendre "healthy" partout
 
 | Composant | Adresse |
 | --- | --- |
+| **Application web** | http://localhost:4200 |
 | **API (gateway)** | http://localhost:8080/api/... : seule porte d'entrée de l'API |
 | Console Keycloak | http://localhost:8180 (identifiants : `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` du `.env`) |
 
@@ -62,9 +63,25 @@ Point d'entrée unique (Spring Cloud Gateway) : routage `/api/<service>/**` vers
 cd gateway && ./mvnw test     # routage, sécurité et CORS
 ```
 
+### Frontend (Angular 22)
+
+Prérequis supplémentaires : Node.js 22, 24 ou 26+, Angular CLI.
+
+```bash
+cd frontend
+npm ci
+npx ng test --watch=false     # tests unitaires (Vitest)
+```
+
+- Connexion OpenID Connect (Authorization Code + PKCE) via `angular-auth-oidc-client` : librairie générique, passer de Keycloak à un autre fournisseur (Auth0…) ne demande que de changer la configuration.
+- Configuration lue au démarrage dans `/config.json` : en développement `frontend/public/config.json`, dans le conteneur il est généré à partir des variables d'environnement (`API_URL`, `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, …). La même image sert dans tous les environnements.
+- Le conteneur (nginx non root) ajoute une Content-Security-Policy stricte et les en-têtes de sécurité usuels.
+
 ### Développement hors Docker
 
 Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneur (`docker compose stop gateway` ou `clients`), puis `./mvnw spring-boot:run` dans son dossier. En local, la gateway route vers `http://localhost:8081` : lancer alors aussi `clients` en local.
+
+Pour le front avec rechargement à chaud : `docker compose stop frontend`, puis `npm start` dans `frontend` (http://localhost:4200).
 
 ## Membres
 Fouade
