@@ -2,14 +2,14 @@
 name: CI frontend
 
 on:
-  # Sur main : après chaque fusion. Ailleurs : via la pull request (évite les doublons).
+  # Sur main et dev : après chaque fusion. Branches de travail : via leur pull request (évite les doublons).
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "frontend/**"
       - ".github/workflows/ci-frontend.yml"
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "frontend/**"
       - ".github/workflows/ci-frontend.yml"

@@ -3,9 +3,9 @@ name: Sécurité
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   # Chaque lundi : de nouvelles failles sont publiées même si le code ne change pas
   schedule:
     - cron: "0 6 * * 1"

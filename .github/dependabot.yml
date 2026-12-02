@@ -1,6 +1,7 @@
 # Dependabot : vérifie chaque semaine si des versions plus récentes (notamment des correctifs
 # de sécurité) existent, et ouvre lui-même une pull request de mise à jour.
-# Ces PR passent par la CI comme les autres : on ne fusionne que si tout est vert.
+# Ces PR visent la branche dev (même circuit que le reste : dev, puis main) et passent
+# par la CI comme les autres : on ne fusionne que si tout est vert.
 version: 2
 
 updates:
@@ -9,6 +10,7 @@ updates:
     directories:
       - "/services/clients"
       - "/gateway"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -23,6 +25,7 @@ updates:
   # Dépendances du front
   - package-ecosystem: npm
     directory: "/frontend"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -41,6 +44,7 @@ updates:
       - "/services/clients"
       - "/gateway"
       - "/frontend"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -50,6 +54,7 @@ updates:
   # Versions des actions utilisées dans les workflows
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
