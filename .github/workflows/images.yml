@@ -1,30 +1,15 @@
 # Images Docker : construction, scan de sécurité, test de bout en bout de toute l'application,
 # puis publication sur le registre GitHub (ghcr.io) après chaque fusion sur main.
+# N'est lancé par pipeline.yml qu'une fois les tests et les contrôles de sécurité passés.
 name: Images
 
 on:
-  push:
-    branches: [main, dev]
-    paths: &chemins
-      - "services/**"
-      - "gateway/**"
-      - "frontend/**"
-      - "docker/**"
-      - "keycloak/**"
-      - "database/**"
-      - "scripts/smoke-test.sh"
-      - ".github/workflows/images.yml"
-  pull_request:
-    branches: [main, dev]
-    paths: *chemins
-  workflow_dispatch:
+  # Appelé par le chef d'orchestre pipeline.yml (ordre et filtrage par composant gérés là-bas)
+  workflow_call:
+  workflow_dispatch: # lancement manuel seul depuis l'onglet Actions (pratique en démo)
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   images:

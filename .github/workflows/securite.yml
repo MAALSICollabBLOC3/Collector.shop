@@ -2,10 +2,8 @@
 name: Sécurité
 
 on:
-  push:
-    branches: [main, dev]
-  pull_request:
-    branches: [main, dev]
+  # Appelé par le chef d'orchestre pipeline.yml sur chaque pull request et fusion
+  workflow_call:
   # Chaque lundi : de nouvelles failles sont publiées même si le code ne change pas
   schedule:
     - cron: "0 6 * * 1"
@@ -13,10 +11,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   # ---------------------------------------------------------------------------
