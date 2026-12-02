@@ -33,6 +33,24 @@ Comptes de test du realm `collector` (développement uniquement) :
 
 Le realm et les bases ne sont créés qu'au premier démarrage. Pour tout réinitialiser : `docker compose down -v`.
 
+**Vérifier que tout le MVP fonctionne** (une fois les conteneurs « healthy ») :
+
+```bash
+./scripts/smoke-test.sh       # depuis la racine du dépôt ; nécessite curl et jq
+```
+
+Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL.
+
+## Intégration continue (GitHub Actions)
+
+| Workflow | Contenu | Déclenchement |
+| --- | --- | --- |
+| CI clients / CI gateway / CI frontend | Build et tests du composant | Pull request vers `main` et fusion, si le composant change |
+| Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) | Pull request, fusion, chaque lundi |
+| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (après fusion sur `main`) | Pull request et fusion |
+
+Dependabot propose chaque semaine les mises à jour des dépendances, des images de base et des actions.
+
 ### Service `clients` (profils)
 
 Prérequis supplémentaire : Java 25 (pour lancer les tests ou le service hors Docker).

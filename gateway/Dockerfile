@@ -16,10 +16,15 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 # ---------- Étape 2 : exécution (JRE léger, sans outils de compilation) ----------
 FROM eclipse-temurin:25-jre-alpine
+# Relie l'image publiée sur ghcr.io au dépôt GitHub
+LABEL org.opencontainers.image.source="https://github.com/Zelofane22/Collector.shop" \
+      org.opencontainers.image.description="Collector.shop - gateway API"
 WORKDIR /app
 
-# Ne jamais exécuter l'application en root dans le conteneur
-RUN addgroup -S collector && adduser -S collector -G collector
+# Correctifs de sécurité des paquets système (l'image de base peut avoir quelques jours
+# de retard sur les correctifs Alpine), puis utilisateur dédié : jamais de root.
+RUN apk upgrade --no-cache \
+ && addgroup -S collector && adduser -S collector -G collector
 USER collector
 
 COPY --from=build --chown=collector:collector /app/app.jar app.jar

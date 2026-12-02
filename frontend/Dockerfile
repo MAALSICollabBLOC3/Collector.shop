@@ -14,13 +14,19 @@ RUN npx ng build --configuration production
 
 # ---------- Étape 2 : service des fichiers par nginx (sans Node, sans root) ----------
 FROM nginxinc/nginx-unprivileged:1.29-alpine
+# Relie l'image publiée sur ghcr.io au dépôt GitHub
+LABEL org.opencontainers.image.source="https://github.com/Zelofane22/Collector.shop" \
+      org.opencontainers.image.description="Collector.shop - application web Angular"
 
 # Modèles traités au démarrage par l'image nginx (remplacement des ${VARIABLES})
 COPY nginx/default.conf.template nginx/config.json.template /etc/nginx/templates/
 # Le config.json de développement n'est pas embarqué : il est généré au démarrage
 COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html
+# Correctifs de sécurité des paquets système (l'image de base peut avoir quelques jours
+# de retard sur les correctifs Alpine), puis retour à l'utilisateur non root.
 USER root
-RUN rm -f /usr/share/nginx/html/config.json
+RUN apk upgrade --no-cache \
+ && rm -f /usr/share/nginx/html/config.json
 USER nginx
 
 # Valeurs par défaut (environnement local) ; surchargées par docker-compose / Kubernetes
