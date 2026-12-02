@@ -45,11 +45,13 @@ Le script teste les composants ensemble : disponibilité, refus sans token, CORS
 
 | Workflow | Contenu | Déclenchement |
 | --- | --- | --- |
-| CI clients / CI gateway / CI frontend | Build et tests du composant | Pull request vers `main` et fusion, si le composant change |
-| Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) | Pull request, fusion, chaque lundi |
-| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (après fusion sur `main`) | Pull request et fusion |
+| CI clients / CI gateway / CI frontend | Build et tests du composant | Pull request vers `dev` ou `main` et fusion, si le composant change |
+| Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) | Pull request vers `dev` ou `main`, fusion, chaque lundi |
+| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement après fusion sur `main`) | Pull request vers `dev` ou `main` et fusion |
 
-Dependabot propose chaque semaine les mises à jour des dépendances, des images de base et des actions.
+Dependabot propose chaque semaine les mises à jour des dépendances, des images de base et des actions (pull requests vers `dev`).
+
+Circuit des branches : branche de travail → pull request vers `dev` → pull request de `dev` vers `main`. Règle d'équipe : ne fusionner une pull request que si tous ses contrôles sont verts.
 
 ### Service `clients` (profils)
 

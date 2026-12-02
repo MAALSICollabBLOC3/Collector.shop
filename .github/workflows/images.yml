@@ -4,7 +4,7 @@ name: Images
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: &chemins
       - "services/**"
       - "gateway/**"
@@ -15,7 +15,7 @@ on:
       - "scripts/smoke-test.sh"
       - ".github/workflows/images.yml"
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths: *chemins
   workflow_dispatch:
 
