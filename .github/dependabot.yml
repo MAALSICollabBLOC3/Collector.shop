@@ -1,0 +1,62 @@
+# Dependabot : vérifie chaque semaine si des versions plus récentes (notamment des correctifs
+# de sécurité) existent, et ouvre lui-même une pull request de mise à jour.
+# Ces PR visent la branche dev (même circuit que le reste : dev, puis main) et passent
+# par la CI comme les autres : on ne fusionne que si tout est vert.
+version: 2
+
+updates:
+  # Dépendances Java des microservices
+  - package-ecosystem: maven
+    directories:
+      - "/services/clients"
+      - "/gateway"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      # Mises à jour mineures et correctifs regroupés dans une seule PR (moins de bruit)
+      maven-mineures:
+        update-types: [minor, patch]
+
+  # Dépendances du front
+  - package-ecosystem: npm
+    directory: "/frontend"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      angular:
+        patterns: ["@angular/*", "@angular-devkit/*"]
+      npm-mineures:
+        update-types: [minor, patch]
+
+  # Images de base des Dockerfiles (JRE, nginx, Node…)
+  - package-ecosystem: docker
+    directories:
+      - "/services/clients"
+      - "/gateway"
+      - "/frontend"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "deps(docker)"
+
+  # Versions des actions utilisées dans les workflows
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "deps(ci)"

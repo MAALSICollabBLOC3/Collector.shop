@@ -1,0 +1,44 @@
+# Serveur du front Collector.shop (fichiers statiques Angular).
+# Les ${VARIABLES} sont remplacées au démarrage du conteneur par l'image nginx
+# (variables d'environnement définies dans le Dockerfile / docker-compose / Kubernetes).
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;   # ne pas révéler la version de nginx
+
+    # --- En-têtes de sécurité -------------------------------------------------
+    # CSP : scripts uniquement servis par ce site ; appels réseau limités à l'API
+    # et au fournisseur d'identité. 'unsafe-inline' pour les styles : Angular
+    # injecte les styles des composants dans la page.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${API_ORIGIN} ${AUTH_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' ${AUTH_ORIGIN}; object-src 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+    # --- Configuration d'exécution, générée au démarrage ----------------------
+    location = /config.json {
+        alias /etc/nginx/conf.d/config.json;
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # --- Fichiers compilés (nom contenant un hash) : cache long ---------------
+    location ~* \.(?:js|css|ico|png|svg|woff2?)$ {
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # --- Application monopage : toute autre URL renvoie index.html ------------
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${API_ORIGIN} ${AUTH_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' ${AUTH_ORIGIN}; object-src 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    }
+}

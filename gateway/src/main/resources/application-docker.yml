@@ -1,0 +1,13 @@
+# Profil "docker" : seules les adresses changent (noms des conteneurs).
+collector:
+  services:
+    clients: http://clients:8081
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # issuer = adresse publique écrite dans le token ; clés lues par le réseau interne
+          issuer-uri: http://localhost:8180/realms/collector
+          jwk-set-uri: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
