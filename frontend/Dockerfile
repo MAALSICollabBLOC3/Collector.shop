@@ -13,7 +13,7 @@ COPY . .
 RUN npx ng build --configuration production
 
 # ---------- Étape 2 : service des fichiers par nginx (sans Node, sans root) ----------
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Relie l'image publiée sur ghcr.io au dépôt GitHub
 LABEL org.opencontainers.image.source="https://github.com/Zelofane22/Collector.shop" \
       org.opencontainers.image.description="Collector.shop - application web Angular"
