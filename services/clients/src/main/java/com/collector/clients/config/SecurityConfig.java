@@ -22,7 +22,7 @@ public class SecurityConfig {
         http
                 // API sans état authentifiée par jeton : pas de session ni de cookie,
                 // donc pas d'exposition au CSRF.
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/**"))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Pas de CORS ici : le navigateur ne parle qu'à la gateway, qui le gère.
                 .authorizeHttpRequests(auth -> auth
