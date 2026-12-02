@@ -28,8 +28,12 @@ public class SecurityConfig {
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
         http
-                // API sans état authentifiée par jeton (pas de cookie de session) : pas de CSRF
-                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                // Conserver la protection CSRF activée par défaut.
+                // Exclure uniquement les endpoints publics/lecture qui n'ont pas besoin de jeton CSRF.
+                .csrf(csrf -> csrf.ignoringRequestMatchers(
+                        ServerHttpSecurity.pathMatchers(HttpMethod.GET, "/actuator/health/**"),
+                        ServerHttpSecurity.pathMatchers(HttpMethod.GET, "/api/catalogue/**")
+                ))
                 // Le CORS est traité avant l'authentification, sinon les requêtes
                 // "preflight" du navigateur (sans token) seraient rejetées.
                 .cors(Customizer.withDefaults())
