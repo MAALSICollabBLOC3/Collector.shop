@@ -9,8 +9,9 @@ COPY .mvn .mvn
 COPY src src
 
 # Le cache Maven est conservé entre deux builds : les dépendances ne sont pas
-# retéléchargées. Les tests tournent dans la CI, pas pendant la construction de l'image.
-RUN --mount=type=cache,target=/root/.m2 \
+# retéléchargées. sharing=locked : les builds lancés en parallèle (clients, gateway)
+# accèdent au cache chacun leur tour, sinon ils s'abîment mutuellement l'installation de Maven. Les tests tournent dans la CI, pas pendant la construction de l'image.
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     ./mvnw -B -q package -DskipTests \
  && cp target/gateway-*.jar /app/app.jar
 

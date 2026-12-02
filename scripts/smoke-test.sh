@@ -17,12 +17,15 @@ KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}"
 SERVICE_DIRECT_URL="${SERVICE_DIRECT_URL:-http://localhost:8081}"
 UTILISATEUR="${UTILISATEUR:-acheteur@collector.test}"
 MOT_DE_PASSE="${MOT_DE_PASSE:-Acheteur#2026}"
+# Délai max par appel : large, car juste après le démarrage (et sur les machines
+# de la CI, plus lentes) les premiers appels peuvent prendre plusieurs secondes.
+DELAI="${DELAI:-30}"
 
 ECHECS=0
 ok()     { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 echec()  { printf '  \033[31m✘\033[0m %s\n' "$1"; ECHECS=$((ECHECS + 1)); }
 titre()  { printf '\n\033[1m%s\033[0m\n' "$1"; }
-code_http() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
+code_http() { curl -s -o /dev/null -w '%{http_code}' --max-time "$DELAI" "$@"; }
 
 verifier() { # verifier "<description>" "<attendu>" "<obtenu>"
   if [ "$2" = "$3" ]; then ok "$1"; else echec "$1 (attendu : $2, obtenu : $3)"; fi
@@ -40,10 +43,10 @@ verifier "Keycloak : realm collector publié" "200" \
 verifier "Front : page d'accueil servie" "200" "$(code_http "$FRONT_URL/")"
 verifier "Front : route Angular /profil servie (application monopage)" "200" "$(code_http "$FRONT_URL/profil")"
 
-CONFIG=$(curl -s --max-time 10 "$FRONT_URL/config.json")
+CONFIG=$(curl -s --max-time "$DELAI" "$FRONT_URL/config.json")
 verifier "Front : config.json pointe vers la gateway" "$GATEWAY_URL/api" "$(jq -r '.apiUrl // empty' <<<"$CONFIG")"
 
-if curl -s -D - -o /dev/null --max-time 10 "$FRONT_URL/" | grep -qi '^content-security-policy:'; then
+if curl -s -D - -o /dev/null --max-time "$DELAI" "$FRONT_URL/" | grep -qi '^content-security-policy:'; then
   ok "Front : en-tête Content-Security-Policy présent"
 else
   echec "Front : en-tête Content-Security-Policy absent"
@@ -66,7 +69,7 @@ verifier "CORS : site inconnu refusé" "403" \
 
 # -----------------------------------------------------------------------------
 titre "3. Parcours authentifié (Keycloak → gateway → clients → PostgreSQL)"
-TOKEN=$(curl -s --max-time 10 -X POST "$KEYCLOAK_URL/realms/collector/protocol/openid-connect/token" \
+TOKEN=$(curl -s --max-time "$DELAI" -X POST "$KEYCLOAK_URL/realms/collector/protocol/openid-connect/token" \
   -d client_id=collector-dev-cli -d grant_type=password \
   --data-urlencode "username=$UTILISATEUR" --data-urlencode "password=$MOT_DE_PASSE" | jq -r '.access_token // empty')
 
@@ -76,7 +79,7 @@ else
   ok "Token Keycloak obtenu pour $UTILISATEUR"
   AUTH=(-H "Authorization: Bearer $TOKEN")
 
-  PROFIL=$(curl -s --max-time 10 "${AUTH[@]}" "$GATEWAY_URL/api/clients/me")
+  PROFIL=$(curl -s --max-time "$DELAI" "${AUTH[@]}" "$GATEWAY_URL/api/clients/me")
   verifier "Profil lu via la gateway (rôle ACHETEUR présent)" "true" \
     "$(jq -r '.roles | index("ACHETEUR") != null' <<<"$PROFIL" 2>/dev/null)"
 
@@ -86,7 +89,7 @@ else
     "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
         -d "{\"interets\":[\"$INTERET\"]}" "$GATEWAY_URL/api/clients/me/interets")"
   verifier "Centres d'intérêt relus depuis la base" "$INTERET" \
-    "$(curl -s --max-time 10 "${AUTH[@]}" "$GATEWAY_URL/api/clients/me" | jq -r '.interets[0] // empty')"
+    "$(curl -s --max-time "$DELAI" "${AUTH[@]}" "$GATEWAY_URL/api/clients/me" | jq -r '.interets[0] // empty')"
 
   verifier "Pseudo contenant un email : refusé" "400" \
     "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
