@@ -43,11 +43,21 @@ Le script teste les composants ensemble : disponibilité, refus sans token, CORS
 
 ## Intégration continue (GitHub Actions)
 
-| Workflow | Contenu | Déclenchement |
-| --- | --- | --- |
-| CI clients / CI gateway / CI frontend | Build et tests du composant | Pull request vers `dev` ou `main` et fusion, si le composant change |
-| Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) | Pull request vers `dev` ou `main`, fusion, chaque lundi |
-| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement après fusion sur `main`) | Pull request vers `dev` ou `main` et fusion |
+Un seul workflow est déclenché par les pull requests et les fusions vers `dev` ou `main` : **Pipeline** (`.github/workflows/pipeline.yml`). Il appelle les autres workflows (réutilisables) **dans l'ordre** :
+
+```
+① Détection des changements ─► ② CI clients · CI gateway · CI frontend · Sécurité ─► ③ Images
+   (composants modifiés)          (en parallèle ; seuls les composants modifiés)        (build, scan, bout en bout,
+                                                                                          publication ghcr.io sur main)
+```
+
+| Workflow | Contenu |
+| --- | --- |
+| CI clients / CI gateway / CI frontend | Build et tests du composant (lancé seulement s'il a changé) |
+| Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) ; aussi chaque lundi |
+| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement après fusion sur `main`) |
+
+« Images » ne démarre que si aucun test ni contrôle de sécurité n'a échoué : une image n'est jamais publiée sans que tout soit vert. Chaque workflow peut aussi être lancé seul depuis l'onglet Actions (« Run workflow »).
 
 Les mises à jour de dépendances sont faites manuellement (Dependabot désactivé) ; le workflow « Sécurité » signale chaque semaine les dépendances vulnérables.
 
