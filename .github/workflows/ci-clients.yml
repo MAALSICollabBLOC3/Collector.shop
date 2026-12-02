@@ -2,7 +2,9 @@
 name: CI clients
 
 on:
+  # Sur main : après chaque fusion. Ailleurs : via la pull request (évite les doublons).
   push:
+    branches: [main]
     paths:
       - "services/clients/**"
       - ".github/workflows/ci-clients.yml"

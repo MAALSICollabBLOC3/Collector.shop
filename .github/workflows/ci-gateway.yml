@@ -2,7 +2,9 @@
 name: CI gateway
 
 on:
+  # Sur main : après chaque fusion. Ailleurs : via la pull request (évite les doublons).
   push:
+    branches: [main]
     paths:
       - "gateway/**"
       - ".github/workflows/ci-gateway.yml"
