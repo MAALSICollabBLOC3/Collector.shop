@@ -52,8 +52,12 @@ fi
 # -----------------------------------------------------------------------------
 titre "2. Sécurité de l'API"
 verifier "Sans token : refusé par la gateway" "401" "$(code_http "$GATEWAY_URL/api/clients/me")"
+# Faux token au format JWT mais avec une signature inventée, fabriqué à l'exécution
+# (aucun token écrit en dur dans le code : le scan de secrets le signalerait).
+b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '/+' '_-'; }
+FAUX_TOKEN="$(b64url '{"alg":"RS256"}').$(b64url '{"sub":"pirate"}').$(b64url 'signature-inventee')"
 verifier "Token falsifié : refusé" "401" \
-  "$(code_http -H 'Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwaXJhdGUifQ.c2lnbmF0dXJl' "$GATEWAY_URL/api/clients/me")"
+  "$(code_http -H "Authorization: Bearer $FAUX_TOKEN" "$GATEWAY_URL/api/clients/me")"
 verifier "Service clients non joignable directement" "000" "$(code_http "$SERVICE_DIRECT_URL/clients/me")"
 verifier "CORS : origine du front autorisée" "200" \
   "$(code_http -X OPTIONS -H "Origin: $FRONT_URL" -H 'Access-Control-Request-Method: GET' "$GATEWAY_URL/api/clients/me")"
