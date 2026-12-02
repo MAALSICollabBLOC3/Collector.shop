@@ -49,7 +49,7 @@ Le script teste les composants ensemble : disponibilité, refus sans token, CORS
 | Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) | Pull request vers `dev` ou `main`, fusion, chaque lundi |
 | Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement après fusion sur `main`) | Pull request vers `dev` ou `main` et fusion |
 
-Dependabot propose chaque semaine les mises à jour des dépendances, des images de base et des actions (pull requests vers `dev`).
+Les mises à jour de dépendances sont faites manuellement (Dependabot désactivé) ; le workflow « Sécurité » signale chaque semaine les dépendances vulnérables.
 
 Circuit des branches : branche de travail → pull request vers `dev` → pull request de `dev` vers `main`. Règle d'équipe : ne fusionner une pull request que si tous ses contrôles sont verts.
 
