@@ -20,9 +20,11 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // API sans état authentifiée par jeton : pas de session ni de cookie,
-                // donc pas d'exposition au CSRF.
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/**"))
+                // CSRF désactivé volontairement : API sans état, sans cookie de session ;
+                // le token est envoyé dans l'en-tête Authorization (un site tiers ne peut pas
+                // l'ajouter à une requête), donc pas d'exposition au CSRF.
+                // Alerte CodeQL « Disabled Spring CSRF protection » = faux positif pour ce cas.
+                .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Pas de CORS ici : le navigateur ne parle qu'à la gateway, qui le gère.
                 .authorizeHttpRequests(auth -> auth

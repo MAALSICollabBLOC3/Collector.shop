@@ -28,12 +28,11 @@ public class SecurityConfig {
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
         http
-                // Conserver la protection CSRF activée par défaut.
-                // Exclure uniquement les endpoints publics/lecture qui n'ont pas besoin de jeton CSRF.
-                .csrf(csrf -> csrf.ignoringRequestMatchers(
-                        ServerHttpSecurity.pathMatchers(HttpMethod.GET, "/actuator/health/**"),
-                        ServerHttpSecurity.pathMatchers(HttpMethod.GET, "/api/catalogue/**")
-                ))
+                // CSRF désactivé volontairement : l'API n'utilise pas de cookie de session,
+                // le token est envoyé dans l'en-tête Authorization (un site tiers ne peut pas
+                // l'ajouter à une requête). Le réactiver ferait refuser (403) tous les PUT du front.
+                // Alerte CodeQL « Disabled Spring CSRF protection » = faux positif pour ce cas.
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 // Le CORS est traité avant l'authentification, sinon les requêtes
                 // "preflight" du navigateur (sans token) seraient rejetées.
                 .cors(Customizer.withDefaults())
