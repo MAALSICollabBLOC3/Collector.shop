@@ -1,6 +1,11 @@
 # =============================================================================
-#  Stack de monitoring Collector.shop (kube-prometheus-stack sur minikube)
+#  Stack de monitoring Collector.shop sur minikube
 # =============================================================================
+#
+#  Composants déployés (tous dans le namespace "monitoring") :
+#    - kube-prometheus-stack : Prometheus (métriques), Grafana, Alertmanager
+#    - Loki                  : stockage et recherche des logs
+#    - Alloy                 : agent qui collecte les logs des pods -> Loki
 #
 #  Déploiement complet en une commande :
 #
@@ -8,7 +13,7 @@
 #
 #  Puis accès aux interfaces (une commande par terminal) :
 #
-#      make grafana       -> http://localhost:3000
+#      make grafana       -> http://localhost:3000  (métriques + logs)
 #      make prometheus    -> http://localhost:9090
 #      make alertmanager  -> http://localhost:9093
 #
@@ -33,14 +38,36 @@ SHELL         := /bin/bash
 # quel que soit le dossier depuis lequel on lance `make`.
 MONITORING_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
-NAMESPACE      ?= monitoring
-RELEASE        ?= monitoring
-CHART          ?= prometheus-community/kube-prometheus-stack
-VALUES         ?= $(MONITORING_DIR)values-kube-prometheus-stack.yaml
+NAMESPACE ?= monitoring
 
-# Helm repository du chart
-HELM_REPO_NAME ?= prometheus-community
-HELM_REPO_URL  ?= https://prometheus-community.github.io/helm-charts
+# Dépôts Helm
+PROM_REPO_NAME    ?= prometheus-community
+PROM_REPO_URL     ?= https://prometheus-community.github.io/helm-charts
+GRAFANA_REPO_NAME ?= grafana
+GRAFANA_REPO_URL  ?= https://grafana.github.io/helm-charts
+
+# kube-prometheus-stack (Prometheus, Grafana, Alertmanager)
+PROM_RELEASE ?= monitoring
+PROM_CHART   ?= $(PROM_REPO_NAME)/kube-prometheus-stack
+PROM_VALUES  ?= $(MONITORING_DIR)values-kube-prometheus-stack.yaml
+PROM_VERSION ?=
+
+# Loki (logs). Le nom de release "loki" donne le service
+# loki.monitoring.svc:3100, utilisé par Alloy et par la datasource Grafana.
+LOKI_RELEASE ?= loki
+LOKI_CHART   ?= $(GRAFANA_REPO_NAME)/loki
+LOKI_VALUES  ?= $(MONITORING_DIR)values-loki.yaml
+LOKI_VERSION ?=
+
+# Alloy (agent de collecte des logs)
+ALLOY_RELEASE ?= alloy
+ALLOY_CHART   ?= $(GRAFANA_REPO_NAME)/alloy
+ALLOY_VALUES  ?= $(MONITORING_DIR)values-alloy.yaml
+ALLOY_VERSION ?=
+
+# Les variables *_VERSION sont vides par défaut, ce qui installe la dernière
+# version du chart. Pour figer une version :
+#     make deploy LOKI_VERSION=6.x.y
 
 # Secret contenant les identifiants admin de Grafana. Le fichier de valeurs
 # y fait référence (grafana.admin.existingSecret).
@@ -57,15 +84,19 @@ HELM_TIMEOUT    ?= 10m
 GRAFANA_PORT      ?= 3000
 PROMETHEUS_PORT   ?= 9090
 ALERTMANAGER_PORT ?= 9093
+ALLOY_PORT        ?= 12345
 
-# Noms des services créés par le chart (préfixés par le nom de la release)
-SVC_GRAFANA      := $(RELEASE)-grafana
-SVC_PROMETHEUS   := $(RELEASE)-kube-prometheus-prometheus
-SVC_ALERTMANAGER := $(RELEASE)-kube-prometheus-alertmanager
+# Noms des services créés par kube-prometheus-stack (préfixés par la release)
+SVC_GRAFANA      := $(PROM_RELEASE)-grafana
+SVC_PROMETHEUS   := $(PROM_RELEASE)-kube-prometheus-prometheus
+SVC_ALERTMANAGER := $(PROM_RELEASE)-kube-prometheus-alertmanager
+
+# Options communes à tous les `helm upgrade --install`
+HELM_INSTALL := helm upgrade --install --namespace $(NAMESPACE) --wait --timeout $(HELM_TIMEOUT)
 
 .PHONY: help install-tools check-tools minikube namespace helm-repo secret \
-        install deploy status grafana prometheus alertmanager credentials \
-        uninstall clean-legacy
+        install-prometheus install-loki install-alloy install deploy status \
+        grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy
 
 # -----------------------------------------------------------------------------
 #  Aide
@@ -74,7 +105,7 @@ SVC_ALERTMANAGER := $(RELEASE)-kube-prometheus-alertmanager
 ## Affiche la liste des cibles disponibles
 help:
 	@echo "Cibles disponibles :"
-	@awk '/^## /{desc=substr($$0,4); next} /^[a-zA-Z_-]+:/{if(desc){split($$1,t,":"); printf "  \033[36m%-15s\033[0m %s\n", t[1], desc}; desc=""}' $(MAKEFILE_LIST)
+	@awk '/^## /{desc=substr($$0,4); next} /^[a-zA-Z_-]+:/{if(desc){split($$1,t,":"); printf "  \033[36m%-19s\033[0m %s\n", t[1], desc}; desc=""}' $(MAKEFILE_LIST)
 	@echo
 	@echo "Déploiement complet : GRAFANA_ADMIN_PASSWORD='...' make deploy"
 
@@ -121,10 +152,11 @@ minikube: check-tools
 namespace:
 	kubectl create namespace $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 
-## Ajoute (ou met à jour) le dépôt Helm prometheus-community
+## Ajoute (ou met à jour) les dépôts Helm prometheus-community et grafana
 helm-repo:
-	helm repo add $(HELM_REPO_NAME) $(HELM_REPO_URL) --force-update
-	helm repo update $(HELM_REPO_NAME)
+	helm repo add $(PROM_REPO_NAME) $(PROM_REPO_URL) --force-update
+	helm repo add $(GRAFANA_REPO_NAME) $(GRAFANA_REPO_URL) --force-update
+	helm repo update $(PROM_REPO_NAME) $(GRAFANA_REPO_NAME)
 
 ## Crée le secret admin Grafana à partir de GRAFANA_ADMIN_PASSWORD
 # - Mot de passe fourni : le secret est créé, ou mis à jour s'il existe.
@@ -144,17 +176,30 @@ secret: namespace
 		exit 1
 	fi
 
-## Installe ou met à jour la release kube-prometheus-stack
-install: helm-repo secret
-	helm upgrade --install $(RELEASE) $(CHART) \
-		--namespace $(NAMESPACE) \
-		--values $(VALUES) \
-		--wait --timeout $(HELM_TIMEOUT)
+## Installe ou met à jour kube-prometheus-stack (Prometheus, Grafana, Alertmanager)
+install-prometheus: helm-repo secret
+	$(HELM_INSTALL) $(PROM_RELEASE) $(PROM_CHART) \
+		--values $(PROM_VALUES) $(if $(PROM_VERSION),--version $(PROM_VERSION))
 
-## Déploie toute la stack : minikube, namespace, dépôt Helm, secret, chart
+## Installe ou met à jour Loki (stockage des logs)
+install-loki: helm-repo namespace
+	$(HELM_INSTALL) $(LOKI_RELEASE) $(LOKI_CHART) \
+		--values $(LOKI_VALUES) $(if $(LOKI_VERSION),--version $(LOKI_VERSION))
+
+## Installe ou met à jour Alloy (collecte des logs des pods vers Loki)
+# Dépend de kube-prometheus-stack pour le CRD ServiceMonitor, et de Loki
+# comme destination des logs.
+install-alloy: install-prometheus install-loki
+	$(HELM_INSTALL) $(ALLOY_RELEASE) $(ALLOY_CHART) \
+		--values $(ALLOY_VALUES) $(if $(ALLOY_VERSION),--version $(ALLOY_VERSION))
+
+## Installe ou met à jour les trois releases, dans l'ordre
+install: install-prometheus install-loki install-alloy
+
+## Déploie toute la stack : minikube, namespace, dépôts, secret, puis les 3 charts
 deploy: minikube install status
 	@echo
-	@echo "Stack déployée. Accès : 'make grafana', 'make prometheus' ou 'make alertmanager'."
+	@echo "Stack déployée. Accès : 'make grafana', puis Explore > Loki pour les logs."
 
 # -----------------------------------------------------------------------------
 #  Accès aux interfaces (port-forward, Ctrl+C pour arrêter)
@@ -175,6 +220,11 @@ alertmanager:
 	@echo "Alertmanager : http://localhost:$(ALERTMANAGER_PORT)"
 	kubectl -n $(NAMESPACE) port-forward svc/$(SVC_ALERTMANAGER) $(ALERTMANAGER_PORT):9093
 
+## Port-forward de l'interface de debug d'Alloy sur http://localhost:12345
+alloy-ui:
+	@echo "Alloy : http://localhost:$(ALLOY_PORT)"
+	kubectl -n $(NAMESPACE) port-forward svc/$(ALLOY_RELEASE) $(ALLOY_PORT):12345
+
 ## Affiche les identifiants admin de Grafana stockés dans le secret
 credentials:
 	@echo "user     : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-user}' | base64 -d)"
@@ -184,16 +234,19 @@ credentials:
 #  Suivi et nettoyage
 # -----------------------------------------------------------------------------
 
-## Affiche l'état de la release, des pods et des services
+## Affiche les releases Helm, les pods et les services du namespace
 status:
-	helm -n $(NAMESPACE) status $(RELEASE) | head -n 6
+	helm -n $(NAMESPACE) list
 	kubectl -n $(NAMESPACE) get pods,svc
 
-## Désinstalle la release (le namespace et le secret sont conservés)
-# Les volumes Prometheus et Grafana restent aussi en place.
-# Pour tout effacer : kubectl delete namespace monitoring
+## Désinstalle les 3 releases (le namespace, le secret et les volumes restent)
+# Pour tout effacer, données comprises : kubectl delete namespace monitoring
 uninstall:
-	helm uninstall $(RELEASE) --namespace $(NAMESPACE)
+	for release in $(ALLOY_RELEASE) $(LOKI_RELEASE) $(PROM_RELEASE); do
+		if helm -n $(NAMESPACE) status $$release >/dev/null 2>&1; then
+			helm uninstall $$release --namespace $(NAMESPACE)
+		fi
+	done
 
 ## Supprime l'ancienne release 'prometheus' (chart prometheus seul), qui fait doublon
 clean-legacy:

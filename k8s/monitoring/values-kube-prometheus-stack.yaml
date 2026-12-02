@@ -3,6 +3,14 @@ grafana:
     existingSecret: grafana-admin
   persistence:
     enabled: true
+  # Loki (logs) ajouté comme datasource : les logs se consultent dans
+  # Grafana > Explore > Loki. Voir values-loki.yaml.
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
 
 prometheus:
   prometheusSpec:
