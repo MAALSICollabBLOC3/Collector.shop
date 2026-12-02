@@ -1,0 +1,7 @@
+{
+  "apiUrl": "http://localhost:8080/api",
+  "oidc": {
+    "authority": "http://localhost:8180/realms/collector",
+    "clientId": "collector-frontend"
+  }
+}

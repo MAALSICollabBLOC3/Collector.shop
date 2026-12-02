@@ -1,0 +1,28 @@
+<header class="entete">
+  <a routerLink="/" class="logo" aria-label="Collector.shop, retour à l'accueil">
+    Collector<span aria-hidden="true">.shop</span>
+  </a>
+
+  <nav aria-label="Navigation principale">
+    <ul>
+      <li>
+        <a routerLink="/" routerLinkActive="actif" [routerLinkActiveOptions]="{ exact: true }"
+           ariaCurrentWhenActive="page">Accueil</a>
+      </li>
+      @if (session.connecte()) {
+        <li>
+          <a routerLink="/profil" routerLinkActive="actif" ariaCurrentWhenActive="page">Mon profil</a>
+        </li>
+      }
+    </ul>
+  </nav>
+
+  <div class="compte">
+    @if (session.connecte()) {
+      <span class="bonjour">Bonjour <strong>{{ nomAffiche() }}</strong></span>
+      <button type="button" class="bouton secondaire" (click)="seDeconnecter()">Se déconnecter</button>
+    } @else {
+      <button type="button" class="bouton" (click)="session.seConnecter()">Se connecter</button>
+    }
+  </div>
+</header>

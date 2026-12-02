@@ -1,0 +1,7 @@
+# Exceptions Gitleaks : uniquement des faux positifs vérifiés, chacun justifié.
+# Format : <commit>:<fichier>:<règle>:<ligne> (empreinte affichée par Gitleaks).
+# Toute nouvelle exception doit être relue en pull request.
+
+# Faux JWT (signature inventée) du test « token falsifié » de smoke-test.sh.
+# Depuis, le script fabrique ce token à l'exécution ; l'exception ne couvre que ce commit.
+161226d67cdcd04617e0139070136c76dd698ac4:scripts/smoke-test.sh:jwt:56
