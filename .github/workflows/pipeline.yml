@@ -2,14 +2,14 @@
 # Chef d'orchestre de la CI/CD : seul workflow déclenché par les pull requests et
 # les fusions. Il appelle les workflows réutilisables DANS L'ORDRE :
 #
-#   ① changements ─► ② tests (clients, gateway, frontend) + sécurité ─► ③ images
+#   ① changements ─► ② tests (clients, gateway, frontend) + sécurité + Sonar ─► ③ images
 #                                                                         (build, scan,
 #                                                                          bout en bout,
 #                                                                          publication*)
 #   * publication sur ghcr.io uniquement après une fusion sur main.
 #
-# Garantie : « Images » (et donc la publication) ne démarre que si AUCUN test ni
-# contrôle de sécurité n'a échoué. Tout s'exécute dans le contexte de la pull
+# Garantie : « Images » (et donc la publication) ne démarre que si AUCUN test,
+# contrôle de sécurité ni Quality Gate Sonar n'a échoué. Tout s'exécute dans le contexte de la pull
 # request (pas de workflow_run).
 # =============================================================================
 name: Pipeline
@@ -98,7 +98,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
-  # ② Tests des composants modifiés + sécurité (en parallèle entre eux)
+  # ② Tests des composants modifiés + sécurité + qualité (en parallèle entre eux)
   # ---------------------------------------------------------------------------
   ci-clients:
     name: CI clients
@@ -126,12 +126,20 @@ jobs:
       contents: read
       security-events: write # publier les rapports dans l'onglet Security
 
+  # Qualité de tout le dépôt (SonarQube Cloud) : toujours lancée, Quality Gate bloquante
+  sonar:
+    name: Qualité (Sonar)
+    needs: changements
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
   # ---------------------------------------------------------------------------
   # ③ Images : seulement si rien n'a échoué à l'étape ② (un job sauté compte comme OK)
   # ---------------------------------------------------------------------------
   images:
     name: Images
-    needs: [changements, ci-clients, ci-gateway, ci-frontend, securite]
+    needs: [changements, ci-clients, ci-gateway, ci-frontend, securite, sonar]
     if: ${{ !failure() && !cancelled() && needs.changements.outputs.images == 'true' }}
     uses: ./.github/workflows/images.yml
     permissions:

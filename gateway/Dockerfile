@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
 # ---------- Étape 2 : exécution (JRE léger, sans outils de compilation) ----------
 FROM eclipse-temurin:25-jre-alpine
 # Relie l'image publiée sur ghcr.io au dépôt GitHub
-LABEL org.opencontainers.image.source="https://github.com/Zelofane22/Collector.shop" \
+LABEL org.opencontainers.image.source="https://github.com/MAALSICollabBLOC3/Collector.shop" \
       org.opencontainers.image.description="Collector.shop - gateway API"
 WORKDIR /app
 
