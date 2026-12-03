@@ -1,0 +1,124 @@
+# Environnement local Collector.shop
+# Démarrage : depuis le dossier docker/  ->  docker compose up -d
+name: collector
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: collector-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?à définir dans docker/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans docker/.env}
+      POSTGRES_DB: postgres
+      # Lus par database/init/01-create-databases.sh
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?à définir dans docker/.env}
+      CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD:?à définir dans docker/.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../database/init:/docker-entrypoint-initdb.d:ro
+    # Publié sur 127.0.0.1 uniquement : accessible depuis ce PC (service lancé en
+    # local pendant le développement), invisible depuis le réseau (wifi, etc.).
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [collector]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: collector-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?à définir dans docker/.env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?à définir dans docker/.env}
+      # Adresse publique unique : l'"issuer" des JWT sera toujours
+      # http://localhost:8180/realms/collector, que le token soit demandé
+      # depuis le navigateur ou depuis un conteneur.
+      KC_HOSTNAME: http://localhost:8180
+      # Les conteneurs (gateway, services) peuvent joindre Keycloak via http://keycloak:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      # Le realm "collector" est importé au premier démarrage
+      - ../keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # L'image Keycloak n'a pas curl : requête HTTP via bash sur le port de management
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/localhost/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '200 OK' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks: [collector]
+
+  clients:
+    build: ../services/clients
+    image: collector/clients:dev
+    container_name: collector-clients
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD}
+    # Aucun port publié : le service n'est joignable que via la gateway.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks: [collector]
+
+  gateway:
+    build: ../gateway
+    image: collector/gateway:dev
+    container_name: collector-gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    # Seule porte d'entrée de l'API
+    ports:
+      - "8080:8080"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      clients:
+        condition: service_healthy
+    networks: [collector]
+
+  frontend:
+    build: ../frontend
+    image: collector/frontend:dev
+    container_name: collector-frontend
+    environment:
+      # Adresses vues par le NAVIGATEUR (pas par les conteneurs)
+      API_URL: http://localhost:8080/api
+      API_ORIGIN: http://localhost:8080
+      OIDC_AUTHORITY: http://localhost:8180/realms/collector
+      AUTH_ORIGIN: http://localhost:8180
+      OIDC_CLIENT_ID: collector-frontend
+    ports:
+      - "4200:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks: [collector]
+
+volumes:
+  postgres-data:
+
+networks:
+  collector:
+    name: collector

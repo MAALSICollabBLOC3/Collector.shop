@@ -24,6 +24,116 @@ make -C k8s/monitoring alertmanager  # http://localhost:9093
 
 Pour voir toutes les cibles (statut, identifiants, désinstallation…), lancez `make -C k8s/monitoring help`. Le détail de la stack est décrit dans [docs/monitoring.md](./docs/monitoring.md).
 
+## Démarrage local
+
+Prérequis : Docker (avec Docker Compose v2).
+
+```bash
+cd docker
+cp .env.example .env          # puis changer les mots de passe
+docker compose up -d --build  # construit les images des services puis démarre tout
+docker compose ps             # attendre "healthy" partout
+```
+
+| Composant | Adresse |
+| --- | --- |
+| **Application web** | http://localhost:4200 |
+| **API (gateway)** | http://localhost:8080/api/... : seule porte d'entrée de l'API |
+| Console Keycloak | http://localhost:8180 (identifiants : `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` du `.env`) |
+
+Les services métier (`clients`, …) ne publient aucun port : ils ne sont joignables que via la gateway.
+
+Comptes de test du realm `collector` (développement uniquement) :
+
+| Email | Mot de passe | Rôles |
+| --- | --- | --- |
+| acheteur@collector.test | `Acheteur#2026` | ACHETEUR |
+| vendeur@collector.test | `Vendeur#2026!` | ACHETEUR, VENDEUR |
+| admin@collector.test | `Admin#Collector2026` | ACHETEUR, ADMIN |
+
+Le realm et les bases ne sont créés qu'au premier démarrage. Pour tout réinitialiser : `docker compose down -v`.
+
+**Vérifier que tout le MVP fonctionne** (une fois les conteneurs « healthy ») :
+
+```bash
+./scripts/smoke-test.sh       # depuis la racine du dépôt ; nécessite curl et jq
+```
+
+Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL.
+
+## Intégration continue (GitHub Actions)
+
+Un seul workflow est déclenché par les pull requests et les fusions vers `dev` ou `main` : **Pipeline** (`.github/workflows/pipeline.yml`). Il appelle les autres workflows (réutilisables) **dans l'ordre** :
+
+```
+① Détection des changements ─► ② CI clients · CI gateway · CI frontend · Sécurité · Sonar ─► ③ Images
+   (composants modifiés)          (en parallèle ; seuls les composants modifiés)        (build, scan, bout en bout,
+                                                                                          publication ghcr.io sur main)
+```
+
+| Workflow | Contenu |
+| --- | --- |
+| CI clients / CI gateway / CI frontend | Build et tests du composant (lancé seulement s'il a changé) |
+| Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) ; aussi chaque lundi |
+| Qualité (Sonar) | Analyse SonarQube Cloud de tout le dépôt (bugs, maintenabilité, duplication, couverture des tests) ; Quality Gate bloquante. Tableau de bord : [sonarcloud.io](https://sonarcloud.io/project/overview?id=MAALSICollabBLOC3_Collector.shop) |
+| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement après fusion sur `main`) |
+
+« Images » ne démarre que si aucun test, contrôle de sécurité ni Quality Gate Sonar n'a échoué : une image n'est jamais publiée sans que tout soit vert. Chaque workflow peut aussi être lancé seul depuis l'onglet Actions (« Run workflow »).
+
+Les mises à jour de dépendances sont faites manuellement (Dependabot désactivé) ; le workflow « Sécurité » signale chaque semaine les dépendances vulnérables.
+
+Circuit des branches : branche de travail → pull request vers `dev` → pull request de `dev` vers `main`. Règle d'équipe : ne fusionner une pull request que si tous ses contrôles sont verts.
+
+### Service `clients` (profils)
+
+Prérequis supplémentaire : Java 25 (pour lancer les tests ou le service hors Docker).
+
+```bash
+# Tests (unitaires + API sur un PostgreSQL éphémère via Testcontainers)
+cd services/clients && ./mvnw test
+
+# Appeler l'API avec un vrai token Keycloak
+TOKEN=$(curl -s -X POST http://localhost:8180/realms/collector/protocol/openid-connect/token \
+  -d client_id=collector-dev-cli -d grant_type=password \
+  -d username=acheteur@collector.test --data-urlencode 'password=Acheteur#2026' | jq -r .access_token)
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/clients/me
+```
+
+| Méthode | Chemin (via la gateway) | Rôle requis | Description |
+| --- | --- | --- | --- |
+| GET | `/api/clients/me` | ACHETEUR | Profil de la personne connectée (créé à la première visite) |
+| PUT | `/api/clients/me` | ACHETEUR | Modifier pseudo, prénom, nom, langue |
+| PUT | `/api/clients/me/interets` | ACHETEUR | Remplacer la liste des centres d'intérêt |
+
+### Gateway
+
+Point d'entrée unique (Spring Cloud Gateway) : routage `/api/<service>/**` vers le service, vérification du JWT, CORS (origine autorisée : `http://localhost:4200`).
+
+```bash
+cd gateway && ./mvnw test     # routage, sécurité et CORS
+```
+
+### Frontend (Angular 22)
+
+Prérequis supplémentaires : Node.js 22, 24 ou 26+, Angular CLI.
+
+```bash
+cd frontend
+npm ci
+npx ng test --watch=false     # tests unitaires (Vitest)
+```
+
+- Connexion OpenID Connect (Authorization Code + PKCE) via `angular-auth-oidc-client` : librairie générique, passer de Keycloak à un autre fournisseur (Auth0…) ne demande que de changer la configuration.
+- Configuration lue au démarrage dans `/config.json` : en développement `frontend/public/config.json`, dans le conteneur il est généré à partir des variables d'environnement (`API_URL`, `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, …). La même image sert dans tous les environnements.
+- Le conteneur (nginx non root) ajoute une Content-Security-Policy stricte et les en-têtes de sécurité usuels.
+
+### Développement hors Docker
+
+Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneur (`docker compose stop gateway` ou `clients`), puis `./mvnw spring-boot:run` dans son dossier. En local, la gateway route vers `http://localhost:8081` : lancer alors aussi `clients` en local.
+
+Pour le front avec rechargement à chaud : `docker compose stop frontend`, puis `npm start` dans `frontend` (http://localhost:4200).
+
 ## Membres
 Fouade
 Myrieme

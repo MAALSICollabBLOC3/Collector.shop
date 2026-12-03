@@ -1,0 +1,47 @@
+# Gateway : point d'entrée unique de l'API Collector.shop
+# Profil local (lancé avec ./mvnw spring-boot:run, services sur localhost)
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            # /api/clients/me  ->  http://<service clients>/clients/me
+            - id: clients
+              uri: ${collector.services.clients}
+              predicates:
+                - Path=/api/clients/**
+              filters:
+                - StripPrefix=1
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/collector
+          jwk-set-uri: http://localhost:8180/realms/collector/protocol/openid-connect/certs
+
+collector:
+  # Adresses des services métier (surchargées par profil)
+  services:
+    clients: http://localhost:8081
+  # Origines (sites web) autorisées à appeler l'API depuis un navigateur,
+  # séparées par des virgules
+  cors:
+    allowed-origins: http://localhost:4200
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

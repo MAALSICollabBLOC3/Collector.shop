@@ -1,0 +1,147 @@
+# =============================================================================
+# Chef d'orchestre de la CI/CD : seul workflow déclenché par les pull requests et
+# les fusions. Il appelle les workflows réutilisables DANS L'ORDRE :
+#
+#   ① changements ─► ② tests (clients, gateway, frontend) + sécurité + Sonar ─► ③ images
+#                                                                         (build, scan,
+#                                                                          bout en bout,
+#                                                                          publication*)
+#   * publication sur ghcr.io uniquement après une fusion sur main.
+#
+# Garantie : « Images » (et donc la publication) ne démarre que si AUCUN test,
+# contrôle de sécurité ni Quality Gate Sonar n'a échoué. Tout s'exécute dans le contexte de la pull
+# request (pas de workflow_run).
+# =============================================================================
+name: Pipeline
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+  workflow_dispatch: # lancement manuel : tous les composants sont considérés comme modifiés
+
+# Moindre privilège par défaut ; chaque étape n'obtient que les droits dont elle a besoin
+permissions:
+  contents: read
+
+# Un nouveau push sur la même branche annule l'exécution précédente devenue inutile
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # ① Quels composants ont changé ? (remplace les filtres « paths » des déclencheurs)
+  #    Script maison plutôt qu'une action tierce : aucune dépendance externe.
+  # ---------------------------------------------------------------------------
+  changements:
+    name: Détection des changements
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      clients: ${{ steps.detection.outputs.clients }}
+      gateway: ${{ steps.detection.outputs.gateway }}
+      frontend: ${{ steps.detection.outputs.frontend }}
+      images: ${{ steps.detection.outputs.images }}
+    steps:
+      - name: Récupérer le code et l'historique
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Comparer avec la référence
+        id: detection
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          BRANCHE_CIBLE: ${{ github.base_ref }}
+          AVANT: ${{ github.event.before }}
+        run: |
+          tout=false
+          case "$EVENEMENT" in
+            pull_request)
+              # Changements de la PR par rapport à sa branche cible (dev ou main)
+              plage="origin/${BRANCHE_CIBLE}...HEAD" ;;
+            push)
+              # Changements apportés par la fusion ; nouvel historique => tout tester
+              if [ -z "$AVANT" ] || [ "$AVANT" = "0000000000000000000000000000000000000000" ] \
+                 || ! git cat-file -e "${AVANT}^{commit}" 2>/dev/null; then
+                tout=true
+              else
+                plage="${AVANT}..${GITHUB_SHA}"
+              fi ;;
+            *) tout=true ;;
+          esac
+
+          fichiers=""
+          if [ "$tout" = false ]; then
+            fichiers=$(git diff --name-only "$plage")
+          fi
+
+          a_change() { # a_change <expression régulière des chemins concernés>
+            if [ "$tout" = true ] || grep -qE "$1" <<<"$fichiers"; then echo true; else echo false; fi
+          }
+
+          {
+            echo "clients=$(a_change '^services/clients/|^\.github/workflows/(ci-clients|pipeline)\.yml$')"
+            echo "gateway=$(a_change '^gateway/|^\.github/workflows/(ci-gateway|pipeline)\.yml$')"
+            echo "frontend=$(a_change '^frontend/|^\.github/workflows/(ci-frontend|pipeline)\.yml$')"
+            echo "images=$(a_change '^(services|gateway|frontend|docker|keycloak|database)/|^scripts/smoke-test\.sh$|^\.github/workflows/(images|pipeline)\.yml$')"
+          } | tee -a "$GITHUB_OUTPUT"
+
+          # Résumé lisible dans la page de l'exécution
+          {
+            echo "### Composants à vérifier"
+            echo "| Composant | Modifié |"
+            echo "| --- | --- |"
+            grep -E '^[a-z]+=' "$GITHUB_OUTPUT" | sed -E 's/^([a-z]+)=(true|false)$/| \1 | \2 |/'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # ② Tests des composants modifiés + sécurité + qualité (en parallèle entre eux)
+  # ---------------------------------------------------------------------------
+  ci-clients:
+    name: CI clients
+    needs: changements
+    if: needs.changements.outputs.clients == 'true'
+    uses: ./.github/workflows/ci-clients.yml
+
+  ci-gateway:
+    name: CI gateway
+    needs: changements
+    if: needs.changements.outputs.gateway == 'true'
+    uses: ./.github/workflows/ci-gateway.yml
+
+  ci-frontend:
+    name: CI frontend
+    needs: changements
+    if: needs.changements.outputs.frontend == 'true'
+    uses: ./.github/workflows/ci-frontend.yml
+
+  securite:
+    name: Sécurité
+    needs: changements
+    uses: ./.github/workflows/securite.yml
+    permissions:
+      contents: read
+      security-events: write # publier les rapports dans l'onglet Security
+
+  # Qualité de tout le dépôt (SonarQube Cloud) : toujours lancée, Quality Gate bloquante
+  sonar:
+    name: Qualité (Sonar)
+    needs: changements
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  # ③ Images : seulement si rien n'a échoué à l'étape ② (un job sauté compte comme OK)
+  # ---------------------------------------------------------------------------
+  images:
+    name: Images
+    needs: [changements, ci-clients, ci-gateway, ci-frontend, securite, sonar]
+    if: ${{ !failure() && !cancelled() && needs.changements.outputs.images == 'true' }}
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write # publication sur ghcr.io (uniquement après fusion sur main)

@@ -1,0 +1,7 @@
+{
+  "apiUrl": "${API_URL}",
+  "oidc": {
+    "authority": "${OIDC_AUTHORITY}",
+    "clientId": "${OIDC_CLIENT_ID}"
+  }
+}

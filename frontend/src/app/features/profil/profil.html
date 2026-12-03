@@ -1,0 +1,102 @@
+<h1>Mon profil</h1>
+
+@if (store.chargement() && !store.profil()) {
+  <p role="status">Chargement du profil…</p>
+}
+
+@if (store.erreur(); as erreur) {
+  <div class="alerte erreur" role="alert">
+    {{ erreur }}
+    <button type="button" class="bouton secondaire" (click)="store.charger()">Réessayer</button>
+  </div>
+}
+
+@if (store.profil(); as profil) {
+  <section class="carte" aria-labelledby="titre-identite">
+    <h2 id="titre-identite">Mes informations</h2>
+
+    <dl class="infos">
+      <dt>Email</dt>
+      <dd>{{ profil.email }} <span class="aide">(géré par votre compte, jamais visible des autres membres)</span></dd>
+      <dt>Statut</dt>
+      <dd>
+        @if (profil.estVendeur) {
+          <span class="badge">Vendeur particulier</span>
+        } @else {
+          <span class="badge neutre">Acheteur</span>
+        }
+      </dd>
+      <dt>Membre depuis</dt>
+      <dd>{{ profil.dateInscription | date: 'longDate' }}</dd>
+    </dl>
+
+    <form [formGroup]="formulaire" (ngSubmit)="enregistrerProfil()" novalidate>
+      <div class="champ">
+        <label for="pseudo">Pseudo <span aria-hidden="true">*</span></label>
+        <input id="pseudo" type="text" formControlName="pseudo" autocomplete="nickname" required
+               [attr.aria-invalid]="erreurPseudo() ? true : null"
+               aria-describedby="pseudo-aide pseudo-erreur" />
+        <p id="pseudo-aide" class="aide">Seul nom affiché publiquement sur Collector.shop.</p>
+        @if (erreurPseudo(); as message) {
+          <p id="pseudo-erreur" class="message-erreur">{{ message }}</p>
+        }
+      </div>
+
+      <div class="ligne">
+        <div class="champ">
+          <label for="prenom">Prénom</label>
+          <input id="prenom" type="text" formControlName="prenom" autocomplete="given-name" />
+        </div>
+        <div class="champ">
+          <label for="nom">Nom</label>
+          <input id="nom" type="text" formControlName="nom" autocomplete="family-name" />
+        </div>
+      </div>
+
+      <div class="champ">
+        <label for="langue">Langue de l'interface</label>
+        <select id="langue" formControlName="langue">
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+
+      <button type="submit" class="bouton" [disabled]="envoiEnCours()">Enregistrer mon profil</button>
+
+      <div aria-live="polite" class="etat">
+        @if (etatProfil(); as etat) {
+          <p [class]="'alerte ' + etat.type">{{ etat.message }}</p>
+        }
+      </div>
+    </form>
+  </section>
+
+  <section class="carte" aria-labelledby="titre-interets">
+    <h2 id="titre-interets">Mes centres d'intérêt</h2>
+    <p class="aide">Ils servent à vous recommander des articles et à vous prévenir des nouveautés.</p>
+
+    <fieldset>
+      <legend class="visuellement-cache">Catégories qui m'intéressent</legend>
+      <ul class="grille-interets">
+        @for (categorie of categories; track categorie.code) {
+          <li>
+            <input type="checkbox" [id]="'interet-' + categorie.code"
+                   [checked]="interetsChoisis().has(categorie.code)"
+                   (change)="basculerInteret(categorie.code, $any($event.target).checked)" />
+            <label [for]="'interet-' + categorie.code">{{ categorie.libelle }}</label>
+          </li>
+        }
+      </ul>
+    </fieldset>
+
+    <button type="button" class="bouton" [disabled]="envoiEnCours()" (click)="enregistrerInterets()">
+      Enregistrer mes centres d'intérêt
+    </button>
+
+    <div aria-live="polite" class="etat">
+      @if (etatInterets(); as etat) {
+        <p [class]="'alerte ' + etat.type">{{ etat.message }}</p>
+      }
+    </div>
+  </section>
+}

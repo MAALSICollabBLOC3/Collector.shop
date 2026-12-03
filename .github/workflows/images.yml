@@ -1,0 +1,95 @@
+# Images Docker : construction, scan de sécurité, test de bout en bout de toute l'application,
+# puis publication sur le registre GitHub (ghcr.io) après chaque fusion sur main.
+# N'est lancé par pipeline.yml qu'une fois les tests et les contrôles de sécurité passés.
+name: Images
+
+on:
+  # Appelé par le chef d'orchestre pipeline.yml (ordre et filtrage par composant gérés là-bas)
+  workflow_call:
+  workflow_dispatch: # lancement manuel seul depuis l'onglet Actions (pratique en démo)
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Build, scan, bout en bout, publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # publier les images sur ghcr.io (uniquement sur main)
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      # Mots de passe aléatoires, propres à cette exécution et jamais affichés
+      - name: Générer docker/.env
+        run: |
+          gen() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24; }
+          sed -e "s/change-me-postgres/$(gen)/" -e "s/change-me-keycloak-db/$(gen)/" \
+              -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-keycloak-admin/$(gen)/" \
+              docker/.env.example > docker/.env
+
+      # --pull : toujours partir de la dernière version des images de base
+      - name: Construire les images
+        working-directory: docker
+        run: docker compose build --pull
+
+      - name: Mettre en cache la base de vulnérabilités Trivy
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+
+      - name: Scanner les images (failles graves ou critiques avec correctif)
+        run: |
+          echec=0
+          for image in clients gateway frontend; do
+            echo "::group::Scan de collector/${image}:dev"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              aquasec/trivy:0.77.0 image --quiet --scanners vuln \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+              "collector/${image}:dev" || echec=1
+            echo "::endgroup::"
+          done
+          exit "$echec"
+
+      - name: Démarrer toute l'application
+        working-directory: docker
+        run: docker compose up -d --wait --wait-timeout 300
+
+      - name: Tests de bout en bout
+        run: ./scripts/smoke-test.sh
+
+      - name: Journaux des conteneurs en cas d'échec
+        if: failure()
+        working-directory: docker
+        run: |
+          docker compose ps
+          docker compose logs --tail 80
+
+      - name: Publier les images sur ghcr.io
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTEUR: ${{ github.actor }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTEUR" --password-stdin
+          proprietaire="${GITHUB_REPOSITORY_OWNER,,}"   # ghcr exige des minuscules
+          version="${GITHUB_SHA::7}"                    # tag = début du numéro de commit
+          for image in clients gateway frontend; do
+            for tag in "$version" latest; do
+              cible="ghcr.io/${proprietaire}/collector-${image}:${tag}"
+              docker tag "collector/${image}:dev" "$cible"
+              docker push "$cible"
+            done
+          done
+
+      - name: Arrêter l'application
+        if: always()
+        working-directory: docker
+        run: docker compose down -v
