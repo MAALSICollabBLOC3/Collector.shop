@@ -95,7 +95,7 @@ SVC_ALERTMANAGER := $(PROM_RELEASE)-kube-prometheus-alertmanager
 HELM_INSTALL := helm upgrade --install --namespace $(NAMESPACE) --wait --timeout $(HELM_TIMEOUT)
 
 .PHONY: help install-tools check-tools minikube namespace helm-repo secret \
-        install-prometheus install-loki install-alloy servicemonitors install deploy status \
+        install-prometheus install-loki install-alloy servicemonitors rules install deploy status \
         grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy
 
 # -----------------------------------------------------------------------------
@@ -198,8 +198,12 @@ install-alloy: install-prometheus install-loki
 servicemonitors: install-prometheus
 	kubectl apply -f $(MONITORING_DIR)servicemonitors.yaml
 
-## Installe ou met à jour les trois releases, puis les ServiceMonitors
-install: install-prometheus install-loki install-alloy servicemonitors
+## Applique les règles d'alerte de l'application (prometheus-rules.yaml)
+rules: install-prometheus
+	kubectl apply -f $(MONITORING_DIR)prometheus-rules.yaml
+
+## Installe ou met à jour les trois releases, les ServiceMonitors et les règles d'alerte
+install: install-prometheus install-loki install-alloy servicemonitors rules
 
 ## Déploie toute la stack : minikube, namespace, dépôts, secret, puis les 3 charts
 deploy: minikube install status

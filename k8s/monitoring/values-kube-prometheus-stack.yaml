@@ -16,6 +16,9 @@ prometheus:
   prometheusSpec:
     retention: 7d
     serviceMonitorSelectorNilUsesHelmValues: false
+    # Charge toutes les PrometheusRule du cluster, et pas seulement celles qui
+    # ont le label release=monitoring (voir prometheus-rules.yaml).
+    ruleSelectorNilUsesHelmValues: false
     storageSpec:
       volumeClaimTemplate:
         spec:
