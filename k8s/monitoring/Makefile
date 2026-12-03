@@ -95,7 +95,7 @@ SVC_ALERTMANAGER := $(PROM_RELEASE)-kube-prometheus-alertmanager
 HELM_INSTALL := helm upgrade --install --namespace $(NAMESPACE) --wait --timeout $(HELM_TIMEOUT)
 
 .PHONY: help install-tools check-tools minikube namespace helm-repo secret \
-        install-prometheus install-loki install-alloy install deploy status \
+        install-prometheus install-loki install-alloy servicemonitors install deploy status \
         grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy
 
 # -----------------------------------------------------------------------------
@@ -193,8 +193,13 @@ install-alloy: install-prometheus install-loki
 	$(HELM_INSTALL) $(ALLOY_RELEASE) $(ALLOY_CHART) \
 		--values $(ALLOY_VALUES) $(if $(ALLOY_VERSION),--version $(ALLOY_VERSION))
 
-## Installe ou met à jour les trois releases, dans l'ordre
-install: install-prometheus install-loki install-alloy
+## Applique les ServiceMonitors des services de l'application (servicemonitors.yaml)
+# Le CRD ServiceMonitor est installé par kube-prometheus-stack, d'où la dépendance.
+servicemonitors: install-prometheus
+	kubectl apply -f $(MONITORING_DIR)servicemonitors.yaml
+
+## Installe ou met à jour les trois releases, puis les ServiceMonitors
+install: install-prometheus install-loki install-alloy servicemonitors
 
 ## Déploie toute la stack : minikube, namespace, dépôts, secret, puis les 3 charts
 deploy: minikube install status

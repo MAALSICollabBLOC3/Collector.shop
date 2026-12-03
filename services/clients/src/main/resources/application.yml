@@ -39,7 +39,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus : métriques lues par Prometheus (k8s/monitoring/servicemonitors.yaml)
+        include: health,prometheus
+  metrics:
+    # Nom du service ajouté à toutes les métriques, pour les distinguer dans Grafana
+    tags:
+      application: ${spring.application.name}
+    # Histogramme des temps de réponse HTTP : permet de calculer les percentiles
+    # (p95, p99) dans Prometheus, utiles pour analyser les tests de charge
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       probes:
