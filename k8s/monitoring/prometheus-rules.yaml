@@ -36,8 +36,8 @@ spec:
     #  Elles pré-calculent toutes les 30 s des indicateurs réutilisés par les
     #  alertes et les dashboards Grafana. Les requêtes sont plus simples et plus
     #  rapides. Convention de nommage : niveau:métrique:opération.
-    #  Les URI /actuator/* (sondes, métriques) sont exclues : c'est du trafic
-    #  technique, pas du trafic utilisateur.
+    #  Le trafic technique est exclu : /actuator/* pour Spring Boot, /health/*
+    #  et /metrics pour Keycloak (sondes Kubernetes et collecte Prometheus).
     # -------------------------------------------------------------------------
     - name: collector.http.recording
       interval: 30s
@@ -46,14 +46,14 @@ spec:
         - record: app:http_requetes:rate5m
           expr: |
             sum by (namespace, app) (
-              rate(http_server_requests_seconds_count{namespace="collector", uri!~"/actuator.*"}[5m])
+              rate(http_server_requests_seconds_count{namespace="collector", uri!~"/actuator.*|/health.*|/metrics"}[5m])
             )
 
         # Erreurs serveur (5xx) par seconde, par service
         - record: app:http_erreurs_5xx:rate5m
           expr: |
             sum by (namespace, app) (
-              rate(http_server_requests_seconds_count{namespace="collector", uri!~"/actuator.*", status=~"5.."}[5m])
+              rate(http_server_requests_seconds_count{namespace="collector", uri!~"/actuator.*|/health.*|/metrics", status=~"5.."}[5m])
             )
 
         # Part des requêtes en erreur 5xx (entre 0 et 1)
@@ -68,7 +68,7 @@ spec:
           expr: |
             histogram_quantile(0.95,
               sum by (namespace, app, le) (
-                rate(http_server_requests_seconds_bucket{namespace="collector", uri!~"/actuator.*"}[5m])
+                rate(http_server_requests_seconds_bucket{namespace="collector", uri!~"/actuator.*|/health.*|/metrics"}[5m])
               )
             )
 
@@ -145,6 +145,32 @@ spec:
               1 seconde depuis 10 minutes. Causes fréquentes : base de données
               lente, pool de connexions saturé, mémoire JVM insuffisante (GC),
               service appelé lent.
+
+    # -------------------------------------------------------------------------
+    #  Sécurité (Keycloak)
+    #  Nécessite KC_EVENT_METRICS_USER_ENABLED=true (métrique keycloak_user_events_total).
+    # -------------------------------------------------------------------------
+    - name: collector.securite
+      rules:
+        # Plus de 10 connexions échouées par minute pendant 5 minutes : possible
+        # attaque par force brute ou par bourrage d'identifiants. La protection
+        # force brute de Keycloak bloque les comptes visés, mais l'attaque
+        # mérite d'être vue (adresse source dans les logs Keycloak).
+        - alert: CollectorEchecsConnexionEleves
+          expr: |
+            sum by (namespace, realm) (
+              rate(keycloak_user_events_total{namespace="collector", event="login", error!=""}[5m])
+            ) * 60 > 10
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value | humanize }} connexions échouées/min sur le realm {{ $labels.realm }}"
+            description: >-
+              Plus de 10 tentatives de connexion échouent chaque minute depuis
+              5 minutes sur le realm {{ $labels.realm }}. Possible attaque par force
+              brute. Voir le dashboard « Collector.shop / Keycloak » et les logs :
+              {namespace="collector", app="keycloak"} |= "LOGIN_ERROR"
 
     # -------------------------------------------------------------------------
     #  JVM et ressources des services Spring Boot

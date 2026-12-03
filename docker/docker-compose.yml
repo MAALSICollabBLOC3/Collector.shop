@@ -47,6 +47,9 @@ services:
       KC_HEALTH_ENABLED: "true"
       # Métriques Prometheus sur le port de management : http://keycloak:9000/metrics
       KC_METRICS_ENABLED: "true"
+      # Compteur des événements utilisateur (connexions réussies / échouées…) :
+      # métrique keycloak_user_events_total, utilisée par le dashboard Keycloak
+      KC_EVENT_METRICS_USER_ENABLED: "true"
     ports:
       - "8180:8080"
     volumes:

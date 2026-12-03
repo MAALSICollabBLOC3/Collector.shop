@@ -5,6 +5,13 @@ grafana:
     enabled: true
   # Loki (logs) ajouté comme datasource : les logs se consultent dans
   # Grafana > Explore > Loki. Voir values-loki.yaml.
+  # Dashboards chargés depuis les ConfigMaps (dossier dashboards/). L'annotation
+  # grafana_folder de chaque ConfigMap donne le dossier Grafana où le ranger.
+  sidecar:
+    dashboards:
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
   additionalDataSources:
     - name: Loki
       type: loki
