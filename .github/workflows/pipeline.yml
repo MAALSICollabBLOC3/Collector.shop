@@ -2,7 +2,7 @@
 # Chef d'orchestre de la CI/CD : seul workflow déclenché par les pull requests.
 # Chaque pull request vers dev ou main exécute TOUTE la CI, DANS L'ORDRE :
 #
-#   ① tests (clients, gateway, frontend) + sécurité + Sonar ─► ② images
+#   ① tests (clients, catalogue, gateway, frontend) + sécurité + Sonar ─► ② images
 #      (en parallèle)                                            (build, scan,
 #                                                                 bout en bout,
 #                                                                 publication*)
@@ -36,6 +36,10 @@ jobs:
     name: CI clients
     uses: ./.github/workflows/ci-clients.yml
 
+  ci-catalogue:
+    name: CI catalogue
+    uses: ./.github/workflows/ci-catalogue.yml
+
   ci-gateway:
     name: CI gateway
     uses: ./.github/workflows/ci-gateway.yml
@@ -63,7 +67,7 @@ jobs:
   # ---------------------------------------------------------------------------
   images:
     name: Images
-    needs: [ci-clients, ci-gateway, ci-frontend, securite, sonar]
+    needs: [ci-clients, ci-catalogue, ci-gateway, ci-frontend, securite, sonar]
     uses: ./.github/workflows/images.yml
     permissions:
       contents: read

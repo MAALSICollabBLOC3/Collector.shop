@@ -2,7 +2,7 @@
 # =============================================================================
 # Test de bout en bout du MVP Collector.shop (« smoke test »).
 # Vérifie que les composants fonctionnent ENSEMBLE : front, Keycloak, gateway,
-# service clients et base de données.
+# services clients et catalogue, base de données.
 #
 # Usage : l'application doit être lancée (cd docker && docker compose up -d), puis
 #   ./scripts/smoke-test.sh
@@ -17,6 +17,8 @@ KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}"
 SERVICE_DIRECT_URL="${SERVICE_DIRECT_URL:-http://localhost:8081}"
 UTILISATEUR="${UTILISATEUR:-acheteur@collector.test}"
 MOT_DE_PASSE="${MOT_DE_PASSE:-Acheteur#2026}"
+VENDEUR="${VENDEUR:-vendeur@collector.test}"
+MOT_DE_PASSE_VENDEUR="${MOT_DE_PASSE_VENDEUR:-Vendeur#2026!}"
 # Délai max par appel : large, car juste après le démarrage (et sur les machines
 # de la CI, plus lentes) les premiers appels peuvent prendre plusieurs secondes.
 DELAI="${DELAI:-30}"
@@ -69,9 +71,12 @@ verifier "CORS : site inconnu refusé" "403" \
 
 # -----------------------------------------------------------------------------
 titre "3. Parcours authentifié (Keycloak → gateway → clients → PostgreSQL)"
-TOKEN=$(curl -s --max-time "$DELAI" -X POST "$KEYCLOAK_URL/realms/collector/protocol/openid-connect/token" \
-  -d client_id=collector-dev-cli -d grant_type=password \
-  --data-urlencode "username=$UTILISATEUR" --data-urlencode "password=$MOT_DE_PASSE" | jq -r '.access_token // empty')
+token() { # token <utilisateur> <mot de passe>
+  curl -s --max-time "$DELAI" -X POST "$KEYCLOAK_URL/realms/collector/protocol/openid-connect/token" \
+    -d client_id=collector-dev-cli -d grant_type=password \
+    --data-urlencode "username=$1" --data-urlencode "password=$2" | jq -r '.access_token // empty'
+}
+TOKEN=$(token "$UTILISATEUR" "$MOT_DE_PASSE")
 
 if [ -z "$TOKEN" ]; then
   echec "Obtention d'un token Keycloak pour $UTILISATEUR"
@@ -94,6 +99,46 @@ else
   verifier "Pseudo contenant un email : refusé" "400" \
     "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
         -d '{"pseudo":"pirate@mail.fr","langue":"fr"}' "$GATEWAY_URL/api/clients/me")"
+fi
+
+# -----------------------------------------------------------------------------
+titre "4. Catalogue (gateway → catalogue → PostgreSQL)"
+verifier "Catégories consultables sans compte" "10" \
+  "$(curl -s --max-time "$DELAI" "$GATEWAY_URL/api/catalogue/categories" | jq -r 'length' 2>/dev/null)"
+verifier "Articles consultables sans compte" "200" "$(code_http "$GATEWAY_URL/api/catalogue/articles")"
+
+ANNONCE='{"titre":"Air Jordan 1 (test de bout en bout)","description":"Paire portée deux fois, boîte d origine.","prixCentimes":18990,"categorie":"baskets","etat":"TRES_BON"}'
+verifier "Mise en vente sans token : refusée" "401" \
+  "$(code_http -X POST -H 'Content-Type: application/json' -d "$ANNONCE" "$GATEWAY_URL/api/catalogue/articles")"
+if [ -n "${TOKEN:-}" ]; then
+  verifier "Mise en vente par un simple acheteur : interdite" "403" \
+    "$(code_http -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+        -d "$ANNONCE" "$GATEWAY_URL/api/catalogue/articles")"
+fi
+
+TOKEN_VENDEUR=$(token "$VENDEUR" "$MOT_DE_PASSE_VENDEUR")
+if [ -z "$TOKEN_VENDEUR" ]; then
+  echec "Obtention d'un token Keycloak pour $VENDEUR"
+else
+  ok "Token Keycloak obtenu pour $VENDEUR"
+  AUTH_V=(-H "Authorization: Bearer $TOKEN_VENDEUR")
+  ARTICLE_ID=$(curl -s --max-time "$DELAI" -X POST "${AUTH_V[@]}" -H 'Content-Type: application/json' \
+    -d "$ANNONCE" "$GATEWAY_URL/api/catalogue/articles" | jq -r '.id // empty')
+  if [ -z "$ARTICLE_ID" ]; then
+    echec "Mise en vente d'un article par le vendeur"
+  else
+    ok "Article mis en vente par le vendeur"
+    verifier "Article visible sans compte" "Air Jordan 1 (test de bout en bout)" \
+      "$(curl -s --max-time "$DELAI" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID" | jq -r '.titre // empty')"
+    verifier "Article retiré par son vendeur" "204" \
+      "$(code_http -X DELETE "${AUTH_V[@]}" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID")"
+    verifier "Article retiré : plus visible du public" "404" \
+      "$(code_http "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID")"
+  fi
+  verifier "Annonce avec un numéro de téléphone : refusée" "400" \
+    "$(code_http -X POST "${AUTH_V[@]}" -H 'Content-Type: application/json' \
+        -d '{"titre":"Air Max","description":"Appelez le 06 12 34 56 78","prixCentimes":1000,"categorie":"baskets","etat":"NEUF"}' \
+        "$GATEWAY_URL/api/catalogue/articles")"
 fi
 
 # -----------------------------------------------------------------------------
