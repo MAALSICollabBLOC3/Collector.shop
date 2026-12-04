@@ -19,6 +19,9 @@ export class Header {
     () => this.store.profil()?.pseudo ?? this.session.prenom() ?? '',
   );
 
+  /** Lien « Vendre » réservé aux comptes vendeurs */
+  protected readonly estVendeur = computed(() => this.store.profil()?.estVendeur ?? false);
+
   constructor() {
     // Dès la connexion, on charge le profil (et on le crée côté serveur à la 1re visite)
     effect(() => {

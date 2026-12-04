@@ -2,6 +2,7 @@
 collector:
   services:
     clients: http://clients:8081
+    catalogue: http://catalogue:8082
 
 spring:
   security:

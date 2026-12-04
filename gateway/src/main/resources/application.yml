@@ -19,6 +19,13 @@ spring:
                 - Path=/api/clients/**
               filters:
                 - StripPrefix=1
+            # /api/catalogue/articles  ->  http://<service catalogue>/catalogue/articles
+            - id: catalogue
+              uri: ${collector.services.catalogue}
+              predicates:
+                - Path=/api/catalogue/**
+              filters:
+                - StripPrefix=1
 
   security:
     oauth2:
@@ -31,6 +38,7 @@ collector:
   # Adresses des services métier (surchargées par profil)
   services:
     clients: http://localhost:8081
+    catalogue: http://localhost:8082
   # Origines (sites web) autorisées à appeler l'API depuis un navigateur,
   # séparées par des virgules
   cors:
@@ -40,7 +48,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus : métriques lues par Prometheus (k8s/monitoring/servicemonitors.yaml)
+        include: health,prometheus
+  metrics:
+    # Nom du service ajouté à toutes les métriques, pour les distinguer dans Grafana
+    tags:
+      application: ${spring.application.name}
+    # Histogramme des temps de réponse HTTP : permet de calculer les percentiles
+    # (p95, p99) dans Prometheus, utiles pour analyser les tests de charge
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       probes:

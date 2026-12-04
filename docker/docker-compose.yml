@@ -13,6 +13,7 @@ services:
       # Lus par database/init/01-create-databases.sh
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?à définir dans docker/.env}
       CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD:?à définir dans docker/.env}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:?à définir dans docker/.env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ../database/init:/docker-entrypoint-initdb.d:ro
@@ -45,6 +46,11 @@ services:
       # Les conteneurs (gateway, services) peuvent joindre Keycloak via http://keycloak:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
+      # Métriques Prometheus sur le port de management : http://keycloak:9000/metrics
+      KC_METRICS_ENABLED: "true"
+      # Compteur des événements utilisateur (connexions réussies / échouées…) :
+      # métrique keycloak_user_events_total, utilisée par le dashboard Keycloak
+      KC_EVENT_METRICS_USER_ENABLED: "true"
     ports:
       - "8180:8080"
     volumes:
@@ -82,6 +88,21 @@ services:
         condition: service_healthy
     networks: [collector]
 
+  catalogue:
+    build: ../services/catalogue
+    image: collector/catalogue:dev
+    container_name: collector-catalogue
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD}
+    # Aucun port publié : le service n'est joignable que via la gateway.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks: [collector]
+
   gateway:
     build: ../gateway
     image: collector/gateway:dev
@@ -95,6 +116,8 @@ services:
       keycloak:
         condition: service_healthy
       clients:
+        condition: service_healthy
+      catalogue:
         condition: service_healthy
     networks: [collector]
 

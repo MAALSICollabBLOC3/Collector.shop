@@ -1,0 +1,49 @@
+# =============================================================================
+#  Dashboards Grafana de Collector.shop
+# =============================================================================
+#  Chaque fichier JSON devient un ConfigMap dans le namespace "monitoring".
+#  Le sidecar de Grafana (installé par kube-prometheus-stack) surveille les
+#  ConfigMaps qui portent le label grafana_dashboard=1 et charge leur contenu
+#  automatiquement, sans redémarrer Grafana. L'annotation grafana_folder
+#  range les dashboards dans le dossier « Collector.shop ».
+#
+#  Application :  ./scripts/deploy-monitoring.sh dashboards
+#                 (ou : kubectl apply --server-side -k k8s/monitoring/dashboards)
+#
+#  Modifier un dashboard :
+#    1. le modifier dans Grafana ;
+#    2. Dashboard settings > JSON Model : copier le JSON dans le fichier .json ;
+#    3. relancer `make dashboards`.
+#  Une modification faite seulement dans Grafana est perdue au prochain
+#  redéploiement : la source de vérité, ce sont les fichiers de ce dossier.
+#
+#  Ajouter un dashboard : déposer le .json ici et l'ajouter à la liste ci-dessous.
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: monitoring
+
+generatorOptions:
+  # Noms de ConfigMap stables (pas de suffixe de hash) : une mise à jour
+  # remplace le ConfigMap existant au lieu d'en créer un nouveau.
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: collector-shop
+  annotations:
+    grafana_folder: Collector.shop
+
+configMapGenerator:
+  # Disponibilité, trafic, erreurs, latence et logs de tous les services
+  - name: dashboard-collector-overview
+    files:
+      - collector-overview.json
+  # Mémoire, GC, CPU, threads et pool BDD des services Java
+  - name: dashboard-collector-jvm
+    files:
+      - collector-jvm.json
+  # Connexions, échecs d'authentification et trafic de Keycloak
+  - name: dashboard-collector-keycloak
+    files:
+      - collector-keycloak.json

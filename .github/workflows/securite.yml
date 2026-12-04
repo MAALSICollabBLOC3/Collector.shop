@@ -2,10 +2,8 @@
 name: Sécurité
 
 on:
-  push:
-    branches: [main, dev]
-  pull_request:
-    branches: [main, dev]
+  # Appelé par le chef d'orchestre pipeline.yml sur chaque pull request et fusion
+  workflow_call:
   # Chaque lundi : de nouvelles failles sont publiées même si le code ne change pas
   schedule:
     - cron: "0 6 * * 1"
@@ -13,10 +11,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -67,6 +61,7 @@ jobs:
       - name: Télécharger les dépendances Java dans le cache Maven
         run: |
           (cd services/clients && ./mvnw -B -q dependency:resolve)
+          (cd services/catalogue && ./mvnw -B -q dependency:resolve)
           (cd gateway && ./mvnw -B -q dependency:resolve)
 
       - name: Mettre en cache la base de vulnérabilités Trivy
