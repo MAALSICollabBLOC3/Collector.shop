@@ -1,0 +1,44 @@
+.ligne {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0 1rem;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 0.375rem;
+}
+
+.etat {
+  min-height: 1rem;
+}
+
+.mes-articles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--couleur-bordure);
+  }
+}
+
+.meta {
+  display: block;
+  color: var(--couleur-aide);
+  font-size: 0.875rem;
+}
+
+.statut-retire {
+  color: var(--couleur-aide);
+  font-style: italic;
+}

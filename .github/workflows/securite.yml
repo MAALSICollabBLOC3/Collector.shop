@@ -61,6 +61,7 @@ jobs:
       - name: Télécharger les dépendances Java dans le cache Maven
         run: |
           (cd services/clients && ./mvnw -B -q dependency:resolve)
+          (cd services/catalogue && ./mvnw -B -q dependency:resolve)
           (cd gateway && ./mvnw -B -q dependency:resolve)
 
       - name: Mettre en cache la base de vulnérabilités Trivy

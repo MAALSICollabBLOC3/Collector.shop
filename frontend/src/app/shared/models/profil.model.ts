@@ -26,8 +26,9 @@ export interface ModifierProfil {
 export const REGLE_PSEUDO = /^(?!.*\d{6})[A-Za-z0-9_-]{3,30}$/;
 
 /**
- * Catégories proposées comme centres d'intérêt.
- * Provisoire : elles seront fournies par le service catalogue (créées par l'admin).
+ * Catégories proposées comme centres d'intérêt : mêmes codes que les catégories du
+ * service catalogue (migration Flyway V1). Provisoire : à lire depuis
+ * GET /api/catalogue/categories.
  */
 export const CATEGORIES: ReadonlyArray<{ code: string; libelle: string }> = [
   { code: 'baskets', libelle: 'Baskets en édition limitée' },
@@ -39,4 +40,5 @@ export const CATEGORIES: ReadonlyArray<{ code: string; libelle: string }> = [
   { code: 'jeux-video', libelle: 'Jeux vidéo rétro' },
   { code: 'bandes-dessinees', libelle: 'Bandes dessinées' },
   { code: 'cartes-a-collectionner', libelle: 'Cartes à collectionner' },
+  { code: 'lego', libelle: 'LEGO' },
 ];

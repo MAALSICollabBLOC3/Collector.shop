@@ -1,0 +1,45 @@
+.filtres {
+  max-width: 20rem;
+}
+
+.grille-articles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.article {
+  margin: 0;
+
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.1rem;
+  }
+}
+
+.prix {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--couleur-primaire-fonce);
+}
+
+.meta {
+  margin: 0.25rem 0;
+  color: var(--couleur-aide);
+  font-size: 0.875rem;
+}
+
+.description {
+  margin: 0.5rem 0 0;
+  white-space: pre-line;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}

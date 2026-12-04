@@ -29,7 +29,8 @@ jobs:
         run: |
           gen() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24; }
           sed -e "s/change-me-postgres/$(gen)/" -e "s/change-me-keycloak-db/$(gen)/" \
-              -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-keycloak-admin/$(gen)/" \
+              -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-catalogue-db/$(gen)/" \
+              -e "s/change-me-keycloak-admin/$(gen)/" \
               docker/.env.example > docker/.env
 
       # --pull : toujours partir de la dernière version des images de base
@@ -47,7 +48,7 @@ jobs:
       - name: Scanner les images (failles graves ou critiques avec correctif)
         run: |
           echec=0
-          for image in clients gateway frontend; do
+          for image in clients catalogue gateway frontend; do
             echo "::group::Scan de collector/${image}:dev"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$HOME/.cache/trivy:/root/.cache/trivy" \
@@ -83,7 +84,7 @@ jobs:
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTEUR" --password-stdin
           proprietaire="${GITHUB_REPOSITORY_OWNER,,}"   # ghcr exige des minuscules
           version="${COMMIT::7}"                        # tag = début du dernier commit de la PR
-          for image in clients gateway frontend; do
+          for image in clients catalogue gateway frontend; do
             for tag in "$version" latest; do
               cible="ghcr.io/${proprietaire}/collector-${image}:${tag}"
               docker tag "collector/${image}:dev" "$cible"

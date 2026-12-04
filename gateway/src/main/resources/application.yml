@@ -19,6 +19,13 @@ spring:
                 - Path=/api/clients/**
               filters:
                 - StripPrefix=1
+            # /api/catalogue/articles  ->  http://<service catalogue>/catalogue/articles
+            - id: catalogue
+              uri: ${collector.services.catalogue}
+              predicates:
+                - Path=/api/catalogue/**
+              filters:
+                - StripPrefix=1
 
   security:
     oauth2:
@@ -31,6 +38,7 @@ collector:
   # Adresses des services métier (surchargées par profil)
   services:
     clients: http://localhost:8081
+    catalogue: http://localhost:8082
   # Origines (sites web) autorisées à appeler l'API depuis un navigateur,
   # séparées par des virgules
   cors:

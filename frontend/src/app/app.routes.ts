@@ -8,6 +8,18 @@ export const routes: Routes = [
     loadComponent: () => import('./features/accueil/accueil').then((m) => m.Accueil),
   },
   {
+    path: 'catalogue',
+    title: 'Catalogue | Collector.shop',
+    // Public : consultable sans compte
+    loadComponent: () => import('./features/catalogue/catalogue').then((m) => m.Catalogue),
+  },
+  {
+    path: 'vendre',
+    title: 'Vendre un article | Collector.shop',
+    canActivate: [autoLoginPartialRoutesGuard],
+    loadComponent: () => import('./features/vendre/vendre').then((m) => m.Vendre),
+  },
+  {
     path: 'profil',
     title: 'Mon profil | Collector.shop',
     // Non connecté : redirection automatique vers la page de connexion

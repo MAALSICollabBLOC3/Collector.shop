@@ -1,0 +1,43 @@
+# CI du microservice "catalogue" : compile et lance tous les tests (unitaires + API sur PostgreSQL).
+name: CI catalogue
+
+on:
+  # Appelé par le chef d'orchestre pipeline.yml (ordre géré là-bas)
+  workflow_call:
+  workflow_dispatch: # lancement manuel seul depuis l'onglet Actions (pratique en démo)
+
+# Moindre privilège : le workflow ne peut que lire le dépôt
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Build et tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/catalogue
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Java 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven # réutilise les dépendances téléchargées aux exécutions précédentes
+
+      # Testcontainers lance un PostgreSQL éphémère : Docker est disponible sur ubuntu-latest
+      - name: Compiler et lancer les tests
+        run: ./mvnw -B verify
+
+      - name: Conserver les rapports de tests en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapports-tests-catalogue
+          path: services/catalogue/target/surefire-reports/
+          retention-days: 7

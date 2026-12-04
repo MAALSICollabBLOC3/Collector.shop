@@ -13,6 +13,7 @@ services:
       # Lus par database/init/01-create-databases.sh
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?à définir dans docker/.env}
       CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD:?à définir dans docker/.env}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:?à définir dans docker/.env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ../database/init:/docker-entrypoint-initdb.d:ro
@@ -86,6 +87,21 @@ services:
         condition: service_healthy
     networks: [collector]
 
+  catalogue:
+    build: ../services/catalogue
+    image: collector/catalogue:dev
+    container_name: collector-catalogue
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD}
+    # Aucun port publié : le service n'est joignable que via la gateway.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks: [collector]
+
   gateway:
     build: ../gateway
     image: collector/gateway:dev
@@ -99,6 +115,8 @@ services:
       keycloak:
         condition: service_healthy
       clients:
+        condition: service_healthy
+      catalogue:
         condition: service_healthy
     networks: [collector]
 
