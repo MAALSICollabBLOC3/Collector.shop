@@ -1,10 +1,10 @@
 # Images Docker : construction, scan de sécurité, test de bout en bout de toute l'application,
-# puis publication sur le registre GitHub (ghcr.io) après chaque fusion sur main.
+# puis publication sur le registre GitHub (ghcr.io) pour chaque pull request vers main.
 # N'est lancé par pipeline.yml qu'une fois les tests et les contrôles de sécurité passés.
 name: Images
 
 on:
-  # Appelé par le chef d'orchestre pipeline.yml (ordre et filtrage par composant gérés là-bas)
+  # Appelé par le chef d'orchestre pipeline.yml (ordre géré là-bas)
   workflow_call:
   workflow_dispatch: # lancement manuel seul depuis l'onglet Actions (pratique en démo)
 
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write # publier les images sur ghcr.io (uniquement sur main)
+      packages: write # publier les images sur ghcr.io (uniquement pour une PR vers main)
 
     steps:
       - name: Récupérer le code
@@ -72,15 +72,17 @@ jobs:
           docker compose ps
           docker compose logs --tail 80
 
+      # Pull request vers dev : images vérifiées mais non publiées
       - name: Publier les images sur ghcr.io
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTEUR: ${{ github.actor }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTEUR" --password-stdin
           proprietaire="${GITHUB_REPOSITORY_OWNER,,}"   # ghcr exige des minuscules
-          version="${GITHUB_SHA::7}"                    # tag = début du numéro de commit
+          version="${COMMIT::7}"                        # tag = début du dernier commit de la PR
           for image in clients gateway frontend; do
             for tag in "$version" latest; do
               cible="ghcr.io/${proprietaire}/collector-${image}:${tag}"
