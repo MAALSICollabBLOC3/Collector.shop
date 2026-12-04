@@ -13,6 +13,7 @@ Décision : [ADR 003](../docs/decisions/003-minikube.md). L'application tourne d
 | `catalogue/` | Service catalogue (articles en vente), 2 exemplaires | interne : `catalogue:8082` (pas d'Ingress) |
 | `gateway/` | Gateway, 2 exemplaires | https://api.collector.local/api (seul `/api` est publié) |
 | `frontend/` | Application web Angular (nginx), 2 exemplaires | https://collector.local |
+| `kafka/` | Kafka 4.3 (opérateur Strimzi), 1 nœud KRaft, et ses topics : voir [Kafka](#kafka) | interne : `collector-kafka-bootstrap:9092` |
 | `monitoring/` | Supervision (espace de noms `monitoring`) : voir [Monitoring](#monitoring) | https://grafana.collector.local |
 
 Les services utilisent **les mêmes images** que Docker Compose, publiées par la CI sur ghcr.io : seules les adresses changent, par variables d'environnement (un `ConfigMap` par service). La version déployée est fixée à un seul endroit, la section `images` de [kustomization.yaml](kustomization.yaml) (tag = début du commit, jamais `latest`). Pour mettre à jour : changer ce tag puis `kubectl apply -k k8s/`.
@@ -38,7 +39,7 @@ Les secrets (mots de passe, certificat HTTPS) ne sont **jamais** dans le dépôt
 | Docker | 29 | Docker Engine | Docker Desktop (moteur WSL2) |
 | minikube | 1.39 | binaire dans `~/.local/bin` | dans Ubuntu (WSL2), comme sous Linux |
 | kubectl | 1.37 | idem | idem |
-| helm | 4.3 | idem (utile à partir du monitoring) | idem |
+| helm | 4.3 | idem (opérateur Kafka et monitoring) | idem |
 | openssl, jq, curl | | paquets de la distribution | idem, dans Ubuntu (WSL2) |
 | mkcert | 1.4 | `sudo apt install mkcert libnss3-tools` | voir « HTTPS » ci-dessous |
 
@@ -73,10 +74,13 @@ minikube start --driver=docker --cpus=6 --memory=14g \
 #    seules les clés manquantes y sont ajoutées)
 ./scripts/k8s-secrets.sh
 
-# 3. Déployer (à relancer après chaque modification des manifestes)
+# 3. Installer l'opérateur Kafka Strimzi (une seule fois ; relançable)
+./scripts/k8s-kafka.sh
+
+# 4. Déployer (à relancer après chaque modification des manifestes)
 kubectl apply -k k8s/
 
-# 4. Suivre le démarrage (Keycloak et les services Java mettent environ 1 minute)
+# 5. Suivre le démarrage (Keycloak et les services Java mettent environ 1 minute)
 kubectl get pods -n collector -w
 ```
 
@@ -114,6 +118,27 @@ https://auth.collector.local, utilisateur `admin`. Mot de passe :
 
 ```bash
 kubectl get secret keycloak-admin -n collector -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+## Kafka
+
+Les services communiquent par **événements** : un service publie un fait (« le pseudo de telle personne a changé ») dans un topic, sans savoir qui l'écoute ; les services intéressés s'y abonnent. Si un abonné est arrêté, les messages l'attendent dans Kafka (7 jours) et il rattrape son retard au redémarrage.
+
+| Élément | Rôle |
+| --- | --- |
+| Opérateur Strimzi (espace de noms `strimzi`) | Installé par `scripts/k8s-kafka.sh` (chart Helm, version fixée). Crée et maintient Kafka à partir des ressources de `k8s/kafka/` |
+| `kafka.yaml` | Cluster `collector` : 1 nœud KRaft (contrôleur et broker, sans ZooKeeper), disque de 5 Gi, accessible seulement dans le cluster |
+| `topics.yaml` | Topics déclarés en YAML ; la création automatique de topics est désactivée |
+
+| Topic | Émetteur | Contenu |
+| --- | --- | --- |
+| `clients.profils` | clients | Événements de profil (pseudo modifié), clé = identifiant de la personne |
+
+```bash
+kubectl get kafka,kafkanodepool,kafkatopic -n collector    # état (READY = True)
+# Lire les messages d'un topic depuis le début
+kubectl exec -n collector collector-noeud-0 -c kafka -- bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic clients.profils --from-beginning
 ```
 
 ## Monitoring
@@ -168,4 +193,5 @@ minikube stop / minikube start               # arrêter / relancer le cluster (d
 
 - Certificat mkcert, reconnu seulement par les PC où `mkcert -install` a été lancé : cert-manager et Let's Encrypt en production.
 - La console d'administration Keycloak est joignable via l'Ingress : à restreindre (`/admin`) en production.
-- Une seule instance de PostgreSQL et de Keycloak (pas de haute disponibilité).
+- Une seule instance de PostgreSQL, de Keycloak et de Kafka (pas de haute disponibilité) ; en production : 3 nœuds Kafka, facteur de réplication 3.
+- Kafka sans chiffrement ni authentification (réseau interne au cluster) : TLS et utilisateurs Kafka (KafkaUser) en production.

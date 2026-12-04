@@ -1,0 +1,17 @@
+# Opérateur Strimzi (chart Helm strimzi/strimzi-kafka-operator, version fixée dans
+# scripts/k8s-kafka.sh). Il tourne dans l'espace de noms « strimzi » et gère les
+# ressources Kafka déclarées dans l'espace de noms de l'application.
+watchNamespaces: [collector]
+
+extraEnvs:
+  # Pods Kafka conformes au niveau « restricted » des Pod Security Standards,
+  # exigé par l'espace de noms collector (non root, aucune capacité Linux)
+  - name: STRIMZI_POD_SECURITY_PROVIDER_CLASS
+    value: restricted
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 384Mi

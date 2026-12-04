@@ -1,0 +1,58 @@
+# Cluster Kafka « collector », géré par l'opérateur Strimzi.
+# Mode KRaft (sans ZooKeeper) : un seul nœud, à la fois contrôleur et broker,
+# suffisant pour Minikube. En production : 3 nœuds et un facteur de réplication de 3.
+# Adresse pour les services : collector-kafka-bootstrap:9092
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: noeud
+  labels:
+    strimzi.io/cluster: collector
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage:
+    type: persistent-claim
+    size: 5Gi
+    deleteClaim: false # les messages survivent à la suppression du cluster Kafka
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 512m
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: collector
+spec:
+  kafka:
+    version: 4.3.2
+    listeners:
+      # Accessible uniquement depuis l'intérieur du cluster (aucun Ingress)
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      # Un seul broker : pas de réplication possible
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      # Les topics sont déclarés en YAML (KafkaTopic), jamais créés à la volée
+      auto.create.topics.enable: false
+  entityOperator:
+    # Crée et met à jour les topics décrits par les ressources KafkaTopic
+    topicOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 256Mi

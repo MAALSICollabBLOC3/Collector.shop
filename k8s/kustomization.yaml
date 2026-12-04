@@ -1,7 +1,8 @@
 # =============================================================================
 # Déploiement de Collector.shop sur Kubernetes (environnement « prod » = Minikube).
 # Appliquer :  kubectl apply -k k8s/
-# Prérequis :  les secrets, créés par scripts/k8s-secrets.sh (jamais dans le dépôt).
+# Prérequis :  les secrets, créés par scripts/k8s-secrets.sh (jamais dans le dépôt),
+#              et l'opérateur Kafka, installé par scripts/k8s-kafka.sh.
 # =============================================================================
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -18,6 +19,7 @@ resources:
   - namespace.yaml
   - postgres
   - keycloak
+  - kafka
   - clients
   - catalogue
   - gateway

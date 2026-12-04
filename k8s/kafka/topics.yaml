@@ -1,0 +1,16 @@
+# Topics Kafka, versionnés ici et créés par le Topic Operator de Strimzi.
+# Nommage : <service émetteur>.<sujet>
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: clients.profils
+  labels:
+    strimzi.io/cluster: collector
+spec:
+  # Événements de profil (ex. pseudo modifié) publiés par le service clients.
+  # Clé du message = identifiant de la personne : ses événements restent dans l'ordre
+  # (même partition).
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000 # 7 jours : un service arrêté peut rattraper son retard
