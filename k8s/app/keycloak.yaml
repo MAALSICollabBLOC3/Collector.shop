@@ -1,0 +1,110 @@
+# =============================================================================
+#  Keycloak : authentification (OIDC), realm "collector"
+# =============================================================================
+#  - Adresse publique : http://auth.collector.localhost (via l'Ingress). C'est elle
+#    qui est écrite dans les tokens (issuer) : gateway et clients l'attendent.
+#  - Les pods du cluster joignent Keycloak en interne par http://keycloak:8080
+#    (KC_HOSTNAME_BACKCHANNEL_DYNAMIC).
+#  - Port "management" (9000) : /health/* (probes) et /metrics (Prometheus,
+#    k8s/monitoring/servicemonitors.yaml). Jamais exposé par l'Ingress.
+#  - Le realm est importé au premier démarrage depuis le ConfigMap
+#    "keycloak-realm" (créé par le Makefile à partir de keycloak/realm-export.json).
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: management # nom attendu par le ServiceMonitor collector-keycloak
+      port: 9000
+      targetPort: management
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.4
+          args: ["start-dev", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres:5432/keycloak
+            - name: KC_DB_USERNAME
+              value: keycloak
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: collector-secrets, key: KEYCLOAK_DB_PASSWORD }
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef: { name: collector-secrets, key: KEYCLOAK_ADMIN }
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: collector-secrets, key: KEYCLOAK_ADMIN_PASSWORD }
+            - name: KC_HOSTNAME
+              value: http://auth.collector.localhost
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            # Keycloak est derrière l'Ingress NGINX, qui ajoute les en-têtes X-Forwarded-*
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_METRICS_ENABLED
+              value: "true"
+            # Compteur des connexions réussies / échouées (dashboard Keycloak,
+            # alerte CollectorEchecsConnexionEleves)
+            - name: KC_EVENT_METRICS_USER_ENABLED
+              value: "true"
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+          # Démarrage lent (base + import du realm) : la startupProbe laisse 5 min
+          startupProbe:
+            httpGet: { path: /health/started, port: management }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/ready, port: management }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/live, port: management }
+            periodSeconds: 15
+            failureThreshold: 4
+          # 1 Gi ne suffit pas : pic au premier démarrage (création du schéma +
+          # compilation Quarkus en mode start-dev), constaté en OOMKilled.
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { memory: 1536Mi }
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm

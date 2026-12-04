@@ -1,0 +1,490 @@
+﻿<#
+.SYNOPSIS
+    Démarre tout Collector.shop sur minikube (Windows) : prérequis, application,
+    monitoring, accès aux interfaces.
+
+.DESCRIPTION
+    Étapes (chacune peut être relancée sans risque) :
+      1. Outils     : git, docker, kubectl, minikube, helm, make (installés avec
+                      winget s'ils manquent).
+      2. Docker     : démarre Docker Desktop, vérifie la mémoire allouée à WSL2
+                      (crée %USERPROFILE%\.wslconfig si besoin).
+      3. minikube   : démarre le cluster (8 Go, 4 CPU) et les addons ingress,
+                      metrics-server et dashboard.
+      4. Secrets    : génère docker/.env (mots de passe aléatoires) s'il n'existe pas.
+      5. Application: make -C k8s/app apply wait
+      6. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
+                      puis install-headlamp si -AvecHeadlamp
+      7. Accès      : minikube tunnel + port-forwards en arrière-plan, puis
+                      affichage des URLs et des identifiants.
+
+.PARAMETER SansMonitoring
+    Ne déploie pas la stack de monitoring (Prometheus, Grafana, Loki...).
+
+.PARAMETER AvecHeadlamp
+    Installe aussi Headlamp (interface web Kubernetes, vue Map = cartographie
+    du cluster) dans kube-system, accessible sur http://localhost:4466.
+    Le jeton de connexion affiché donne les droits cluster-admin : réservé au
+    minikube local. Compatible avec -SansMonitoring.
+
+.PARAMETER Arreter
+    Arrête le tunnel et les port-forwards lancés par ce script, puis minikube.
+    Le cluster et ses données sont conservés (minikube start pour reprendre).
+
+.PARAMETER Reinitialiser
+    Supprime le cluster minikube et en recrée un neuf (données perdues), puis
+    redéploie tout. À utiliser si minikube est dans un état incohérent.
+
+.PARAMETER Oui
+    Répond oui aux confirmations (redémarrage de WSL / Docker Desktop).
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -SansMonitoring
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecHeadlamp
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Arreter
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Reinitialiser
+#>
+[CmdletBinding()]
+param(
+    [switch]$SansMonitoring,
+    [switch]$AvecHeadlamp,
+    [switch]$Arreter,
+    [switch]$Oui,
+    [switch]$Reinitialiser,
+    [string]$MinikubeMemoire = '8g',
+    [int]$MinikubeCpus = 4
+)
+
+# 'Continue' : sous Windows PowerShell 5.1, 'Stop' transformerait en erreur
+# fatale le moindre message d'une commande externe redirigé (2>, *>). Les
+# échecs sont détectés explicitement via $LASTEXITCODE.
+$ErrorActionPreference = 'Continue'
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..') -ErrorAction Stop).Path
+# Processus lancés en arrière-plan (tunnel, port-forwards) : pour les arrêter ensuite
+$FichierPids = Join-Path $env:TEMP 'collector-k8s-processus.txt'
+
+# Ports locaux des interfaces (port local -> service Kubernetes), mêmes ports
+# que les cibles du Makefile de k8s/monitoring. Groupe : option qui les active.
+$PortForwards = @(
+    @{ Nom = 'Grafana';      Port = 3000; Ns = 'monitoring';  Svc = 'monitoring-grafana';                      Cible = 80;   Groupe = 'Monitoring' },
+    @{ Nom = 'Prometheus';   Port = 9090; Ns = 'monitoring';  Svc = 'monitoring-kube-prometheus-prometheus';   Cible = 9090; Groupe = 'Monitoring' },
+    @{ Nom = 'Alertmanager'; Port = 9093; Ns = 'monitoring';  Svc = 'monitoring-kube-prometheus-alertmanager'; Cible = 9093; Groupe = 'Monitoring' },
+    @{ Nom = 'Headlamp';     Port = 4466; Ns = 'kube-system'; Svc = 'headlamp';                                Cible = 80;   Groupe = 'Headlamp' }
+)
+$GroupesActifs = @()
+if (-not $SansMonitoring) { $GroupesActifs += 'Monitoring' }
+if ($AvecHeadlamp)        { $GroupesActifs += 'Headlamp' }
+$PortDashboard = 8001
+
+# -----------------------------------------------------------------------------
+#  Affichage
+# -----------------------------------------------------------------------------
+function Write-Etape([string]$Texte) { Write-Host "`n==> $Texte" -ForegroundColor Cyan }
+function Write-Ok([string]$Texte)    { Write-Host "    [OK] $Texte" -ForegroundColor Green }
+function Write-Info([string]$Texte)  { Write-Host "    $Texte" }
+function Write-Alerte([string]$Texte){ Write-Host "    [!] $Texte" -ForegroundColor Yellow }
+function Stop-Script([string]$Texte) { Write-Host "`n[ERREUR] $Texte" -ForegroundColor Red; exit 1 }
+
+function Confirm-Action([string]$Question) {
+    if ($Oui) { return $true }
+    $r = Read-Host "    $Question (o/N)"
+    return ($r -match '^(o|oui|y|yes)$')
+}
+
+# -----------------------------------------------------------------------------
+#  Outils
+# -----------------------------------------------------------------------------
+
+# Recharge le PATH depuis le registre : un outil installé par winget pendant
+# l'exécution devient utilisable sans relancer le terminal ni VS Code.
+function Update-SessionPath {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Test-Commande([string]$Nom) {
+    return [bool](Get-Command $Nom -ErrorAction SilentlyContinue)
+}
+
+function Install-Outil([string]$Commande, [string]$WingetId) {
+    if (Test-Commande $Commande) { Write-Ok "$Commande présent"; return }
+    if (-not (Test-Commande 'winget')) {
+        Stop-Script "'$Commande' est absent et winget n'est pas disponible pour l'installer (paquet winget : $WingetId)."
+    }
+    Write-Info "Installation de $Commande ($WingetId)..."
+    # --source winget : évite la source msstore (erreurs de certificat sur certains réseaux)
+    winget install --id $WingetId -e --source winget --accept-source-agreements `
+        --accept-package-agreements --disable-interactivity | Out-Null
+    Update-SessionPath
+    if (-not (Test-Commande $Commande)) {
+        Stop-Script "Installation de '$Commande' échouée. Installez-le à la main (winget install --id $WingetId), puis relancez."
+    }
+    Write-Ok "$Commande installé"
+}
+
+# Bash de Git for Windows : les Makefiles du dépôt sont écrits pour bash
+function Get-Bash {
+    $git = (Get-Command git).Source                     # ...\Git\cmd\git.exe
+    $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
+    if (-not (Test-Path $bash)) { Stop-Script "bash de Git introuvable ($bash)." }
+    return $bash
+}
+
+function Invoke-Make([string]$Dossier, [string]$Cible) {
+    Push-Location $RepoRoot
+    try {
+        & $script:Bash -c "make -C $Dossier $Cible"
+        if ($LASTEXITCODE -ne 0) { Stop-Script "'make -C $Dossier $Cible' a échoué (code $LASTEXITCODE). Voir les messages ci-dessus." }
+    } finally { Pop-Location }
+}
+
+# -----------------------------------------------------------------------------
+#  Docker Desktop
+# -----------------------------------------------------------------------------
+function Test-Docker {
+    docker info *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Start-DockerDesktop {
+    $candidats = @(
+        "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe",
+        "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe",
+        "$env:LOCALAPPDATA\Programs\Docker\Docker\Docker Desktop.exe"
+    )
+    $exe = $candidats | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $exe) { Stop-Script "Docker Desktop.exe introuvable. Démarrez Docker Desktop à la main, puis relancez." }
+    Write-Info "Démarrage de Docker Desktop..."
+    Start-Process $exe
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Seconds 5
+        if (Test-Docker) { Write-Ok 'Docker Desktop démarré'; return }
+    }
+    Stop-Script "Docker Desktop ne répond pas après 5 minutes."
+}
+
+function Restart-DockerDesktop {
+    Get-Process 'Docker Desktop' -ErrorAction SilentlyContinue | Stop-Process -Force
+    wsl --shutdown
+    Start-Sleep -Seconds 5
+    Start-DockerDesktop
+}
+
+# minikube (8 Go) tourne DANS la VM WSL2 de Docker Desktop, qui n'a par défaut
+# que la moitié de la RAM du PC.
+function Confirm-MemoireDocker {
+    $memMinikubeGo = [double]($MinikubeMemoire -replace '[^0-9.]', '')
+    $requisGo = $memMinikubeGo + 1
+    $dockerGo = [math]::Round([double](docker info --format '{{.MemTotal}}') / 1GB, 1)
+    if ($dockerGo -ge $requisGo) { Write-Ok "Mémoire Docker : $dockerGo Go"; return }
+
+    $pcGo = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+    Write-Alerte "Docker n'a que $dockerGo Go, il en faut au moins $requisGo pour minikube ($MinikubeMemoire)."
+    $wslconfig = Join-Path $env:USERPROFILE '.wslconfig'
+    if (Test-Path $wslconfig) {
+        Stop-Script "Augmentez 'memory=' dans $wslconfig (au moins $([math]::Ceiling($requisGo + 1))GB), puis lancez 'wsl --shutdown' et redémarrez Docker Desktop."
+    }
+    $memWsl = [math]::Min($pcGo - 4, [math]::Ceiling($requisGo + 2))
+    if ($memWsl -lt $requisGo) {
+        Stop-Script "Le PC n'a que $pcGo Go de RAM. Relancez avec moins de mémoire, par ex. -MinikubeMemoire 6g -SansMonitoring."
+    }
+    $cpus = [math]::Min(8, [Environment]::ProcessorCount)
+    Write-Info "Création de $wslconfig (memory=${memWsl}GB, processors=$cpus)."
+    if (-not (Confirm-Action "Cela redémarre WSL et Docker Desktop (conteneurs en cours arrêtés). Continuer ?")) {
+        Stop-Script 'Annulé.'
+    }
+    $contenu = "[wsl2]`r`n# Mémoire et CPU alloués à WSL2 (Docker Desktop + minikube)`r`nmemory=${memWsl}GB`r`nprocessors=$cpus`r`n"
+    [IO.File]::WriteAllText($wslconfig, $contenu, (New-Object Text.UTF8Encoding($false)))
+    Restart-DockerDesktop
+}
+
+# -----------------------------------------------------------------------------
+#  Processus en arrière-plan (tunnel, port-forwards)
+# -----------------------------------------------------------------------------
+
+# Arrête le tunnel et les redirections d'un lancement précédent.
+# On cible les processus par leur ligne de commande, pas seulement par le PID
+# enregistré : installés par Chocolatey, kubectl et minikube passent par un
+# « shim » qui lance le vrai programme ; arrêter le shim laissait l'enfant
+# tourner, orphelin et branché sur un cluster qui n'existe parfois plus.
+# Deux tunnels se disputeraient aussi le port 80.
+function Stop-ProcessusArrierePlan {
+    if (Test-Path $FichierPids) {
+        Get-Content $FichierPids | ForEach-Object {
+            Stop-Process -Id ([int]$_) -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item $FichierPids -Force
+    }
+    $services = ($PortForwards | ForEach-Object { [regex]::Escape($_.Svc) }) -join '|'
+    $signature = "\stunnel\b|\sproxy\s+--port=$PortDashboard\b|port-forward\s+svc/($services)\s"
+    Get-CimInstance Win32_Process -Filter "Name='kubectl.exe' OR Name='minikube.exe'" |
+        Where-Object { $_.CommandLine -match $signature } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1   # laisse Windows libérer les ports
+}
+
+function Start-ArrierePlan([string]$Exe, [string[]]$Arguments) {
+    $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+    Add-Content -Path $FichierPids -Value $p.Id
+    return $p
+}
+
+# Ligne de commande du processus qui écoute sur ce port ($null si le port est libre)
+function Get-ProcessusSurPort([int]$Port) {
+    $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $c) { return $null }
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"
+    if ($p) { return [string]$p.CommandLine } else { return '?' }
+}
+
+# Attend qu'une URL réponde (n'importe quel code HTTP). curl.exe (livré avec
+# Windows) plutôt qu'Invoke-WebRequest : Windows ne résout pas les noms
+# *.localhost (seuls les navigateurs le font), on force donc 127.0.0.1.
+function Wait-Url([string]$Url, [int]$Secondes = 60) {
+    $hote = ([Uri]$Url).Host
+    $port = ([Uri]$Url).Port
+    $resolve = @()
+    if ($hote -like '*.localhost') { $resolve = @('--resolve', "${hote}:${port}:127.0.0.1") }
+    for ($i = 0; $i -lt $Secondes; $i += 2) {
+        $code = & curl.exe -s -o NUL -w '%{http_code}' --max-time 3 @resolve $Url
+        if ($code -and $code -ne '000' -and [int]$code -lt 500) { return $true }
+        Start-Sleep -Seconds 2
+    }
+    return $false
+}
+
+# =============================================================================
+#  -Arreter
+# =============================================================================
+if ($Arreter) {
+    Write-Etape 'Arrêt du tunnel et des port-forwards'
+    Stop-ProcessusArrierePlan
+    Write-Ok 'Processus arrêtés'
+    if (Test-Commande 'minikube') {
+        Write-Etape 'Arrêt de minikube (données conservées)'
+        minikube stop
+    }
+    exit 0
+}
+
+# =============================================================================
+#  1. Outils
+# =============================================================================
+Write-Etape '1/7 Outils'
+Update-SessionPath
+Install-Outil 'git' 'Git.Git'
+if (-not (Test-Commande 'docker')) {
+    Write-Alerte "Docker Desktop n'est pas installé."
+    if (Confirm-Action 'Installer Docker Desktop avec winget (droits administrateur et redémarrage du PC probablement nécessaires) ?') {
+        winget install --id Docker.DockerDesktop -e --source winget --accept-source-agreements --accept-package-agreements
+    }
+    Stop-Script 'Après installation de Docker Desktop (et redémarrage si demandé), relancez ce script.'
+}
+Write-Ok 'docker présent'
+Install-Outil 'kubectl'  'Kubernetes.kubectl'
+Install-Outil 'minikube' 'Kubernetes.minikube'
+Install-Outil 'helm'     'Helm.Helm'
+Install-Outil 'make'     'ezwinports.make'
+$script:Bash = Get-Bash
+
+# =============================================================================
+#  2. Docker Desktop
+# =============================================================================
+Write-Etape '2/7 Docker Desktop'
+if (Test-Docker) { Write-Ok 'Docker Desktop démarré' } else { Start-DockerDesktop }
+Confirm-MemoireDocker
+
+# =============================================================================
+#  3. minikube
+# =============================================================================
+Write-Etape '3/7 minikube'
+if ($Reinitialiser) {
+    Write-Alerte 'Réinitialisation demandée : suppression du cluster minikube (données comprises).'
+    if (-not (Confirm-Action 'Supprimer le cluster et en recréer un neuf ?')) { Stop-Script 'Annulé.' }
+    minikube delete
+}
+# Profil minikube présent mais conteneur Docker supprimé (ex. à la main dans
+# Docker Desktop) : minikube recréerait un nœud qui ne démarre jamais
+# (kubelet sans configuration). Le cluster est de toute façon perdu : on
+# supprime le profil pour repartir proprement.
+docker container inspect minikube *> $null
+$conteneurPresent = ($LASTEXITCODE -eq 0)
+$profilPresent = Test-Path (Join-Path $env:USERPROFILE '.minikube\profiles\minikube\config.json')
+if ($profilPresent -and -not $conteneurPresent -and -not $Reinitialiser) {
+    Write-Alerte "Le conteneur Docker de minikube a disparu : le cluster est perdu, il va être recréé."
+    minikube delete
+}
+minikube status *> $null
+if ($LASTEXITCODE -eq 0) {
+    Write-Ok 'minikube tourne déjà'
+} else {
+    # Sur un cluster existant, minikube garde la mémoire/CPU choisies à sa création
+    minikube start --driver=docker --memory $MinikubeMemoire --cpus $MinikubeCpus
+    if ($LASTEXITCODE -ne 0) {
+        Stop-Script "minikube start a échoué. Relancez avec -Reinitialiser pour recréer un cluster neuf (diagnostic : minikube logs)."
+    }
+}
+# L'API Kubernetes doit répondre avant d'aller plus loin. Cas rencontré : le
+# conteneur minikube a disparu de Docker, minikube le recrée mais croit le
+# cluster déjà initialisé, et le kubelet ne démarre jamais.
+$apiPrete = $false
+for ($i = 0; $i -lt 36; $i++) {
+    kubectl get --raw /readyz --request-timeout=5s *> $null
+    if ($LASTEXITCODE -eq 0) { $apiPrete = $true; break }
+    Start-Sleep -Seconds 5
+}
+if (-not $apiPrete) {
+    Stop-Script ("L'API Kubernetes ne répond pas après 3 minutes : le cluster minikube est dans un état incohérent.`n" +
+                 "        Relancez avec -Reinitialiser pour le recréer (toutes les données du cluster sont perdues,`n" +
+                 "        l'application et le monitoring sont redéployés automatiquement).")
+}
+Write-Ok 'API Kubernetes prête'
+foreach ($addon in 'ingress', 'metrics-server', 'dashboard') {
+    minikube addons enable $addon *> $null
+    if ($LASTEXITCODE -ne 0) { Stop-Script "Activation de l'addon $addon échouée." }
+}
+Write-Ok 'Addons ingress, metrics-server et dashboard activés'
+# Le contrôleur ingress valide chaque Ingress créé (webhook d'admission) : tant
+# qu'il n'est pas prêt, la création des Ingress de l'application échoue
+# ("failed calling webhook validate.nginx.ingress.kubernetes.io").
+Write-Info "Attente du contrôleur ingress (jusqu'à 5 min sur un cluster neuf)..."
+kubectl -n ingress-nginx wait --for=condition=ready pod `
+    -l app.kubernetes.io/component=controller --timeout=300s *> $null
+if ($LASTEXITCODE -ne 0) { Stop-Script "Le contrôleur ingress n'est pas prêt après 5 minutes (kubectl -n ingress-nginx get pods)." }
+Write-Ok 'Contrôleur ingress prêt'
+
+# =============================================================================
+#  4. Secrets (docker/.env)
+# =============================================================================
+Write-Etape '4/7 Secrets'
+$envFile = Join-Path $RepoRoot 'docker\.env'
+if (Test-Path $envFile) {
+    Write-Ok 'docker/.env présent (conservé)'
+} else {
+    # Même principe que la CI (images.yml) : mots de passe aléatoires
+    $exemple = Get-Content (Join-Path $RepoRoot 'docker\.env.example') -Raw
+    $contenu = [regex]::Replace($exemple, 'change-me[A-Za-z0-9-]*', {
+        param($m)
+        -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ })
+    })
+    # UTF-8 SANS BOM : sinon la première clé serait illisible pour kubectl
+    [IO.File]::WriteAllText($envFile, $contenu, (New-Object Text.UTF8Encoding($false)))
+    Write-Ok 'docker/.env créé avec des mots de passe aléatoires (jamais commité)'
+}
+
+# =============================================================================
+#  5. Application
+# =============================================================================
+Write-Etape '5/7 Application (namespace collector)'
+Invoke-Make 'k8s/app' 'apply wait'
+Write-Ok 'Application déployée'
+
+# =============================================================================
+#  6. Monitoring
+# =============================================================================
+if ($SansMonitoring) {
+    Write-Etape '6/7 Monitoring : ignoré (-SansMonitoring)'
+} else {
+    Write-Etape '6/7 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
+    # Mot de passe Grafana : généré seulement à la première installation
+    # (le Makefile conserve le secret existant si la variable est vide).
+    kubectl -n monitoring get secret grafana-admin *> $null
+    if ($LASTEXITCODE -ne 0) {
+        $env:GRAFANA_ADMIN_PASSWORD = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 20 | ForEach-Object { [char]$_ })
+    } else {
+        Remove-Item Env:GRAFANA_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+    }
+    Invoke-Make 'k8s/monitoring' 'install'
+    Write-Ok 'Monitoring déployé'
+}
+if ($AvecHeadlamp) {
+    Write-Etape '6/7 Headlamp (namespace kube-system)'
+    Invoke-Make 'k8s/monitoring' 'install-headlamp'
+    Write-Ok 'Headlamp déployé'
+}
+
+# =============================================================================
+#  7. Accès aux interfaces
+# =============================================================================
+Write-Etape '7/7 Accès (tunnel et port-forwards en arrière-plan)'
+Stop-ProcessusArrierePlan
+$minikubeExe = (Get-Command minikube).Source
+$kubectlExe  = (Get-Command kubectl).Source
+
+Start-ArrierePlan $minikubeExe @('tunnel') | Out-Null
+if (Get-ProcessusSurPort $PortDashboard) {
+    Write-Alerte "Port $PortDashboard occupé par un autre programme : dashboard Kubernetes inaccessible."
+} else {
+    Start-ArrierePlan $kubectlExe @('proxy', "--port=$PortDashboard") | Out-Null
+}
+
+$interfaces = @()
+foreach ($pf in $PortForwards | Where-Object { $GroupesActifs -contains $_.Groupe }) {
+    # Les redirections vers ces services ont été arrêtées plus haut (y compris
+    # celles ouvertes à la main) : un port encore occupé l'est par autre chose.
+    if (Get-ProcessusSurPort $pf.Port) {
+        Write-Alerte "Port $($pf.Port) occupé par un autre programme : $($pf.Nom) non redirigé."
+        continue
+    }
+    Start-ArrierePlan $kubectlExe @('-n', $pf.Ns, 'port-forward', "svc/$($pf.Svc)", "$($pf.Port):$($pf.Cible)") | Out-Null
+    $interfaces += $pf
+}
+
+$appOk = Wait-Url 'http://collector.localhost/' 90
+if ($appOk) { Write-Ok 'Application joignable' } else { Write-Alerte "http://collector.localhost ne répond pas encore (minikube tunnel peut demander une autorisation du pare-feu)." }
+if (Wait-Url "http://localhost:$PortDashboard/api/v1/namespaces/kubernetes-dashboard/services/http:kubernetes-dashboard:/proxy/" 60) {
+    Write-Ok 'Dashboard Kubernetes joignable'
+} else { Write-Alerte 'Dashboard Kubernetes ne répond pas encore.' }
+foreach ($pf in $interfaces) {
+    if (Wait-Url "http://localhost:$($pf.Port)/" 30) { Write-Ok "$($pf.Nom) joignable" } else { Write-Alerte "$($pf.Nom) ne répond pas encore." }
+}
+
+# -----------------------------------------------------------------------------
+#  Récapitulatif
+# -----------------------------------------------------------------------------
+$dashboardUrl = "http://localhost:$PortDashboard/api/v1/namespaces/kubernetes-dashboard/services/http:kubernetes-dashboard:/proxy/"
+
+Write-Host ''
+Write-Host '=====================================================================' -ForegroundColor Green
+Write-Host '  Collector.shop est démarré sur minikube'                              -ForegroundColor Green
+Write-Host '=====================================================================' -ForegroundColor Green
+Write-Host ''
+Write-Host '  Application'
+Write-Host '    Site web        http://collector.localhost'
+Write-Host '    API             http://collector.localhost/api'
+Write-Host '    Keycloak        http://auth.collector.localhost   (console : /admin)'
+Write-Host '    Comptes de test acheteur@collector.test / Acheteur#2026'
+Write-Host ''
+Write-Host '  Kubernetes'
+Write-Host "    Dashboard       $dashboardUrl"
+$headlamp = $interfaces | Where-Object { $_.Groupe -eq 'Headlamp' }
+if ($headlamp) {
+    # Jeton du compte de service créé par le chart (droits cluster-admin)
+    $jeton = kubectl -n kube-system create token headlamp --duration=8h
+    Write-Host "    Headlamp        http://localhost:$($headlamp.Port)   (menu Map = cartographie)"
+    Write-Host "    Jeton Headlamp  $jeton"
+    Write-Host '                    (valable 8 h ; nouveau jeton : kubectl -n kube-system create token headlamp)'
+}
+$monitoring = @($interfaces | Where-Object { $_.Groupe -eq 'Monitoring' })
+if ($monitoring.Count -gt 0) {
+    Write-Host ''
+    Write-Host '  Monitoring'
+    foreach ($pf in $monitoring) {
+        Write-Host ("    {0,-15} http://localhost:{1}" -f $pf.Nom, $pf.Port)
+    }
+    $u = kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-user}'
+    $p = kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}'
+    $dec = { param($b) [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) }
+    Write-Host ("    Grafana login   {0} / {1}" -f (& $dec $u), (& $dec $p))
+    Write-Host '    Dashboards      Grafana > Dashboards > dossier Collector.shop'
+    Write-Host '    Logs            Grafana > Explore > Loki : {namespace="collector"}'
+}
+Write-Host ''
+Write-Host '  Le tunnel et les redirections tournent en arrière-plan.'
+Write-Host '  Tout arrêter : powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Arreter'
+Write-Host ''
