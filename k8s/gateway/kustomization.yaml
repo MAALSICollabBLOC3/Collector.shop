@@ -12,7 +12,7 @@ resources:
 configMapGenerator:
   - name: gateway-config
     literals:
-      # Profil « docker » : services « clients:8081 » et « keycloak:8080 », noms
+      # Profil « docker » : services « clients:8081 », « catalogue:8082 » et « keycloak:8080 », noms
       # identiques dans le cluster
       - SPRING_PROFILES_ACTIVE=docker
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=https://auth.collector.local/realms/collector

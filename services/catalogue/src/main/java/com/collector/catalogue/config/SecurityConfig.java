@@ -28,9 +28,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Pas de CORS ici : le navigateur ne parle qu'à la gateway, qui le gère.
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
-                        // Métriques lues par Prometheus (le service n'est pas exposé hors du cluster)
-                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
+                        // Santé et métriques : servies uniquement sur le port technique (management.server.port)
+                        .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
                         // Exigence du sujet : le catalogue est consultable sans compte
                         .requestMatchers(HttpMethod.GET, "/catalogue/categories", "/catalogue/articles",
                                 "/catalogue/articles/*").permitAll()

@@ -57,12 +57,6 @@ class CatalogueApiTest {
     }
 
     @Test
-    void laSanteDuServiceEstPublique() throws Exception {
-        mockMvc.perform(get("/actuator/health"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
     void unArticleMisEnVenteEstVisibleSansCompte() throws Exception {
         // Suffixe unique sans chiffres : un UUID brut peut contenir 9 chiffres d'affilée
         // (ex. « 4c72-9856-6298 ») et serait refusé à juste titre comme numéro de téléphone.

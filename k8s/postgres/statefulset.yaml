@@ -39,7 +39,7 @@ spec:
             # Sous-dossier : la racine d'un volume peut contenir « lost+found »
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
-          # POSTGRES_USER, POSTGRES_PASSWORD, KEYCLOAK_DB_PASSWORD, CLIENTS_DB_PASSWORD
+          # POSTGRES_USER, POSTGRES_PASSWORD, KEYCLOAK_DB_PASSWORD, CLIENTS_DB_PASSWORD, CATALOGUE_DB_PASSWORD
           envFrom:
             - secretRef:
                 name: postgres-credentials

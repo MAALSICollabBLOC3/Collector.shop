@@ -36,6 +36,10 @@ spring:
           jwk-set-uri: http://localhost:8180/realms/collector/protocol/openid-connect/certs
 
 management:
+  # Port technique, séparé de l'API (8082) : santé et métriques n'y passent jamais.
+  # Kubernetes (sondes) et Prometheus l'utilisent ; aucun Ingress n'y mène.
+  server:
+    port: 9082
   endpoints:
     web:
       exposure:

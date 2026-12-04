@@ -13,7 +13,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [clients, gateway]
+        values: [clients, catalogue, gateway]
   endpoints:
     - port: management
       path: /actuator/prometheus

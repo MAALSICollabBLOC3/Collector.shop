@@ -19,6 +19,7 @@ resources:
   - postgres
   - keycloak
   - clients
+  - catalogue
   - gateway
   - frontend
 
@@ -26,6 +27,8 @@ resources:
 # Tag = début du commit publié par la CI (jamais « latest » : on sait ce qui tourne).
 images:
   - name: ghcr.io/maalsicollabbloc3/collector-clients
+    newTag: 7bbbe88
+  - name: ghcr.io/maalsicollabbloc3/collector-catalogue
     newTag: 7bbbe88
   - name: ghcr.io/maalsicollabbloc3/collector-gateway
     newTag: 7bbbe88

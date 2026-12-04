@@ -1,0 +1,19 @@
+# Adresse interne : catalogue:8082 (joignable uniquement par la gateway, aucun Ingress)
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalogue
+  labels:
+    app.kubernetes.io/name: catalogue
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app.kubernetes.io/name: catalogue
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+    # Port technique : métriques lues par Prometheus
+    - name: management
+      port: 9082
+      targetPort: management

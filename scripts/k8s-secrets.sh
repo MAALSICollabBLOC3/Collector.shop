@@ -6,7 +6,8 @@
 # Usage (depuis la racine du dépôt) :  ./scripts/k8s-secrets.sh
 #
 # Un secret déjà présent n'est JAMAIS remplacé : les mots de passe de PostgreSQL
-# sont figés dans la base à son premier démarrage. Pour repartir de zéro :
+# sont figés dans la base à son premier démarrage. Seules les clés manquantes
+# (nouveau service) y sont ajoutées. Pour repartir de zéro :
 #   kubectl delete namespace collector   (supprime aussi les données)
 # Exception : le certificat est refait s'il ne couvre pas toutes les adresses.
 # =============================================================================
@@ -20,11 +21,22 @@ HOTES=(collector.local api.collector.local auth.collector.local grafana.collecto
 # Mot de passe alphanumérique (pas de caractère spécial : sans risque dans une URL JDBC ou du SQL)
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 32; }
 
-# create_secret <namespace> <nom> <clé=valeur>... : ne fait rien si le secret existe déjà
+# create_secret <namespace> <nom> <clé=valeur>... : si le secret existe déjà, ses
+# valeurs sont conservées et seules les clés absentes sont ajoutées
 create_secret() {
   local ns="$1" nom="$2"; shift 2
   if kubectl get secret "$nom" -n "$ns" >/dev/null 2>&1; then
-    echo "= secret ${ns}/${nom} : déjà présent, conservé"
+    local paire cle ajouts=0
+    for paire in "$@"; do
+      cle="${paire%%=*}"
+      if [ -z "$(kubectl get secret "$nom" -n "$ns" -o jsonpath="{.data.${cle}}")" ]; then
+        kubectl patch secret "$nom" -n "$ns" --type merge \
+          -p "{\"data\":{\"${cle}\":\"$(printf '%s' "${paire#*=}" | base64 -w0)\"}}" >/dev/null
+        echo "+ secret ${ns}/${nom} : clé ${cle} ajoutée"
+        ajouts=1
+      fi
+    done
+    [ "$ajouts" = 1 ] || echo "= secret ${ns}/${nom} : déjà présent, conservé"
     return
   fi
   local args=()
@@ -42,7 +54,8 @@ create_secret collector postgres-credentials \
   "POSTGRES_USER=postgres" \
   "POSTGRES_PASSWORD=$(gen)" \
   "KEYCLOAK_DB_PASSWORD=$(gen)" \
-  "CLIENTS_DB_PASSWORD=$(gen)"
+  "CLIENTS_DB_PASSWORD=$(gen)" \
+  "CATALOGUE_DB_PASSWORD=$(gen)"
 
 create_secret collector keycloak-admin \
   "username=admin" \

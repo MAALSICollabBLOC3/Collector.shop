@@ -423,7 +423,7 @@
     },
     {
       "id": 13,
-      "title": "Connexions à la base (clients)",
+      "title": "Connexions à la base (par service)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -437,8 +437,8 @@
       },
       "targets": [
         {
-          "expr": "sum by (pod) (hikaricp_connections_active{application=\"clients\"})",
-          "legendFormat": "actives {{pod}}",
+          "expr": "sum by (application, pod) (hikaricp_connections_active{application=~\"clients|catalogue\"})",
+          "legendFormat": "actives {{application}} {{pod}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -446,8 +446,8 @@
           }
         },
         {
-          "expr": "sum by (pod) (hikaricp_connections_idle{application=\"clients\"})",
-          "legendFormat": "inactives {{pod}}",
+          "expr": "sum by (application, pod) (hikaricp_connections_idle{application=~\"clients|catalogue\"})",
+          "legendFormat": "inactives {{application}} {{pod}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",

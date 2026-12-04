@@ -10,6 +10,7 @@ Décision : [ADR 003](../docs/decisions/003-minikube.md). L'application tourne d
 | `postgres/` | PostgreSQL 16 : une base par composant, volume persistant de 2 Go | interne : `postgres:5432` |
 | `keycloak/` | Keycloak 26.4 en mode production, realm « prod » | https://auth.collector.local |
 | `clients/` | Service clients (profils), 2 exemplaires | interne : `clients:8081` (pas d'Ingress) |
+| `catalogue/` | Service catalogue (articles en vente), 2 exemplaires | interne : `catalogue:8082` (pas d'Ingress) |
 | `gateway/` | Gateway, 2 exemplaires | https://api.collector.local/api (seul `/api` est publié) |
 | `frontend/` | Application web Angular (nginx), 2 exemplaires | https://collector.local |
 | `monitoring/` | Supervision (espace de noms `monitoring`) : voir [Monitoring](#monitoring) | https://grafana.collector.local |
@@ -68,7 +69,8 @@ En vraie production, mkcert serait remplacé par cert-manager et un certificat L
 minikube start --driver=docker --cpus=6 --memory=14g \
   --kubernetes-version=v1.37.0 --addons=ingress,metrics-server
 
-# 2. Créer les secrets et le certificat HTTPS (une seule fois ; un secret existant est conservé)
+# 2. Créer les secrets et le certificat HTTPS (un secret existant est conservé,
+#    seules les clés manquantes y sont ajoutées)
 ./scripts/k8s-secrets.sh
 
 # 3. Déployer (à relancer après chaque modification des manifestes)
@@ -77,6 +79,22 @@ kubectl apply -k k8s/
 # 4. Suivre le démarrage (Keycloak et les services Java mettent environ 1 minute)
 kubectl get pods -n collector -w
 ```
+
+### Ajouter un service à un cluster existant (ex. catalogue)
+
+Les bases ne sont créées qu'au **premier** démarrage de PostgreSQL (volume vide). Sur un cluster déjà en place :
+
+```bash
+./scripts/k8s-secrets.sh                                    # ajoute CATALOGUE_DB_PASSWORD au secret
+kubectl rollout restart statefulset/postgres -n collector   # PostgreSQL relit le secret
+kubectl exec -n collector postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d postgres \
+  -c "CREATE USER catalogue WITH PASSWORD '"'"'$CATALOGUE_DB_PASSWORD'"'"'" \
+  -c "CREATE DATABASE catalogue OWNER catalogue" \
+  -c "REVOKE CONNECT ON DATABASE catalogue FROM PUBLIC"'
+kubectl apply -k k8s/
+```
+
+Le mot de passe est lu dans le pod : il n'apparaît ni à l'écran ni dans l'historique.
 
 ### Noms de domaine locaux
 
@@ -88,7 +106,7 @@ Le navigateur doit savoir que `*.collector.local` désigne le cluster.
 | Ligne à ajouter | `192.168.49.2 collector.local api.collector.local auth.collector.local grafana.collector.local` (adresse donnée par `minikube ip`) | `127.0.0.1 collector.local api.collector.local auth.collector.local grafana.collector.local` |
 | En plus | rien | laisser tourner `minikube tunnel` dans un terminal Ubuntu (WSL2) |
 
-Application : https://collector.local. Le realm « prod » n'a aucun compte : en créer un avec **« S'inscrire »** sur la page de connexion (rôle ACHETEUR attribué automatiquement).
+Application : https://collector.local. Le realm « prod » n'a aucun compte : en créer un avec **« S'inscrire »** sur la page de connexion (rôle ACHETEUR attribué automatiquement). Pour vendre (page **Vendre**), ajouter le rôle **VENDEUR** au compte dans la console Keycloak : *Users → le compte → Role mapping → Assign role*.
 
 ### Console Keycloak
 
@@ -118,7 +136,7 @@ Les versions des charts sont fixées dans `scripts/k8s-monitoring.sh`, leurs ré
 
 | Fichier | Contenu |
 | --- | --- |
-| `servicemonitors.yaml` | Ce que Prometheus lit : clients, gateway, keycloak |
+| `servicemonitors.yaml` | Ce que Prometheus lit : clients, catalogue, gateway, keycloak |
 | `alertes.yaml` | Service indisponible ou dégradé, redémarrages en boucle, plus de 5 % d'erreurs 5xx, réponses lentes (p95 > 1 s), mémoire JVM saturée |
 | `dashboards/collector-vue-ensemble.json` | Tableau de bord « Collector.shop - Vue d'ensemble » (disponibilité, trafic, erreurs, temps de réponse, connexions Keycloak, ressources, journaux d'erreur). Les tableaux JVM et Spring Boot de la communauté sont dans le dossier « Communauté » |
 
