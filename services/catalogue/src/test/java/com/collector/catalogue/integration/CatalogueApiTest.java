@@ -64,7 +64,9 @@ class CatalogueApiTest {
 
     @Test
     void unArticleMisEnVenteEstVisibleSansCompte() throws Exception {
-        String titre = "Air Jordan " + UUID.randomUUID();
+        // Suffixe unique sans chiffres : un UUID brut peut contenir 9 chiffres d'affilée
+        // (ex. « 4c72-9856-6298 ») et serait refusé à juste titre comme numéro de téléphone.
+        String titre = "Air Jordan " + UUID.randomUUID().toString().replaceAll("[0-9-]", "");
         String id = mettreEnVente(UUID.randomUUID(), titre);
 
         mockMvc.perform(get("/catalogue/articles/" + id))
