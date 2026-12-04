@@ -31,6 +31,7 @@
       <h2>{{ article.titre }}</h2>
       <p class="prix">{{ formaterPrix(article.prixCentimes) }}</p>
       <p class="meta">{{ article.categorieLibelle }} · {{ libelleEtat(article.etat) }}</p>
+      <p class="vendeur">Vendu par {{ article.vendeurPseudo ?? 'un membre Collector' }}</p>
       <p class="description">{{ article.description }}</p>
     </li>
   }

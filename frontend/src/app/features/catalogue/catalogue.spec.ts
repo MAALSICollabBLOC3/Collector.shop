@@ -12,6 +12,7 @@ const ARTICLE: Article = {
   prixCentimes: 18990,
   categorie: 'baskets',
   categorieLibelle: 'Baskets en édition limitée',
+  vendeurPseudo: 'Julie92',
   etat: 'TRES_BON',
   statut: 'EN_VENTE',
   creeLe: '2026-12-04T10:00:00Z',
@@ -45,6 +46,16 @@ describe('Catalogue', () => {
     expect(page.textContent).toContain('Air Jordan 1 Chicago');
     expect(page.textContent).toContain('189,90');
     expect(page.textContent).toContain('Très bon état');
+    expect(page.textContent).toContain('Vendu par Julie92');
+  });
+
+  it("affiche un vendeur générique tant que son pseudo n'est pas connu", async () => {
+    api.articles.mockReturnValueOnce(
+      of({ contenu: [{ ...ARTICLE, vendeurPseudo: null }], page: 0, taille: 12, totalElements: 1, totalPages: 1 }),
+    );
+    const page = await afficher();
+
+    expect(page.textContent).toContain('Vendu par un membre Collector');
   });
 
   it('filtre par catégorie et revient à la première page', async () => {

@@ -121,6 +121,7 @@ cd services/catalogue && ./mvnw test
 | DELETE | `/api/catalogue/articles/{id}` | VENDEUR (propriétaire) | Retirer son article de la vente (204) |
 
 - Prix en centimes (entier), de 0,01 € à 100 000 €.
+- `vendeurPseudo` : pseudo public du vendeur. Le catalogue en garde une copie (table `vendeur`), tenue à jour par les événements `ProfilMisAJour` du service clients (Kafka, groupe `catalogue`), sans jamais appeler clients ni lire sa base. Un message invalide est journalisé puis ignoré ; une erreur passagère (base indisponible) est réessayée sans perte.
 - Le titre et la description refusent les coordonnées (email, téléphone, lien) : les échanges doivent passer par la plateforme.
 - L'identifiant du vendeur n'est jamais renvoyé par l'API publique.
 

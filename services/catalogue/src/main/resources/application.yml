@@ -22,6 +22,16 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  kafka:
+    # Kafka de docker-compose, publié sur ce PC
+    bootstrap-servers: localhost:9094
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Première connexion du groupe « catalogue » : lire le topic depuis le début
+      # (récupère les pseudos encore conservés, 7 jours)
+      auto-offset-reset: earliest
+
   mvc:
     problemdetails:
       enabled: true             # erreurs au format standard RFC 9457

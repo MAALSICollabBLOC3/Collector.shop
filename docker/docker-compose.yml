@@ -139,6 +139,8 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD}
     # Aucun port publié : le service n'est joignable que via la gateway.
+    # Pas de dépendance à Kafka : le catalogue répond sans lui et lit les événements
+    # en retard dès que Kafka est disponible (position du groupe conservée par Kafka).
     depends_on:
       postgres:
         condition: service_healthy

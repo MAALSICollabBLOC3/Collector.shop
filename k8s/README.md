@@ -132,13 +132,16 @@ Les services communiquent par **événements** : un service publie un fait (« l
 
 | Topic | Émetteur | Contenu |
 | --- | --- | --- |
-| `clients.profils` | clients | Événements de profil (pseudo modifié), clé = identifiant de la personne |
+| `clients.profils` | clients | Événements de profil (pseudo modifié), clé = identifiant de la personne. Lu par le catalogue (groupe `catalogue`) |
 
 ```bash
 kubectl get kafka,kafkanodepool,kafkatopic -n collector    # état (READY = True)
 # Lire les messages d'un topic depuis le début
 kubectl exec -n collector collector-noeud-0 -c kafka -- bin/kafka-console-consumer.sh \
-  --bootstrap-server localhost:9092 --topic clients.profils --from-beginning
+  --bootstrap-server collector-kafka-bootstrap:9092 --topic clients.profils --from-beginning
+# Retard d'un abonné (LAG = messages pas encore traités)
+kubectl exec -n collector collector-noeud-0 -c kafka -- bin/kafka-consumer-groups.sh \
+  --bootstrap-server collector-kafka-bootstrap:9092 --describe --group catalogue
 ```
 
 ## Monitoring

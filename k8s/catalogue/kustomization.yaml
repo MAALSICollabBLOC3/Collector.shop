@@ -17,3 +17,5 @@ configMapGenerator:
       - SPRING_PROFILES_ACTIVE=docker
       # Émetteur écrit dans les tokens = adresse publique de Keycloak
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=https://auth.collector.local/realms/collector
+      # Kafka géré par Strimzi (k8s/kafka/) : réception des pseudos des vendeurs
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=collector-kafka-bootstrap:9092

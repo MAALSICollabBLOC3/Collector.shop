@@ -7,12 +7,16 @@ import com.collector.catalogue.model.Article;
 import com.collector.catalogue.model.Categorie;
 import org.springframework.data.domain.Page;
 
+import java.util.Map;
+import java.util.UUID;
+
 public final class ArticleMapper {
 
     private ArticleMapper() {
     }
 
-    public static ArticleResponse versReponse(Article article) {
+    /** @param vendeurPseudo pseudo du vendeur, ou null s'il n'est pas encore connu */
+    public static ArticleResponse versReponse(Article article, String vendeurPseudo) {
         return new ArticleResponse(
                 article.getId(),
                 article.getTitre(),
@@ -20,6 +24,7 @@ public final class ArticleMapper {
                 article.getPrixCentimes(),
                 article.getCategorie().getCode(),
                 article.getCategorie().getLibelle(),
+                vendeurPseudo,
                 article.getEtat(),
                 article.getStatut(),
                 article.getCreeLe(),
@@ -30,9 +35,12 @@ public final class ArticleMapper {
         return new CategorieResponse(categorie.getCode(), categorie.getLibelle());
     }
 
-    public static PageResponse<ArticleResponse> versPage(Page<Article> page) {
+    /** @param pseudos pseudo de chaque vendeur connu, par identifiant */
+    public static PageResponse<ArticleResponse> versPage(Page<Article> page, Map<UUID, String> pseudos) {
         return new PageResponse<>(
-                page.getContent().stream().map(ArticleMapper::versReponse).toList(),
+                page.getContent().stream()
+                        .map(article -> versReponse(article, pseudos.get(article.getVendeurId())))
+                        .toList(),
                 page.getNumber(),
                 page.getSize(),
                 page.getTotalElements(),

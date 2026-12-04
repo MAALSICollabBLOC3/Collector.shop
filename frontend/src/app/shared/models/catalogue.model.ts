@@ -16,6 +16,8 @@ export interface Article {
   prixCentimes: number;
   categorie: string;
   categorieLibelle: string;
+  /** Pseudo public du vendeur ; null tant que le catalogue ne l'a pas encore reçu. */
+  vendeurPseudo: string | null;
   etat: EtatArticle;
   statut: StatutArticle;
   creeLe: string;
