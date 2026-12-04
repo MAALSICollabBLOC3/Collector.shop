@@ -1,0 +1,9 @@
+# Espace de noms isolé pour l'application (monitoring et Kafka auront le leur)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: collector
+  labels:
+    # Pod Security Standards : refuse les pods privilégiés ou trop permissifs
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

@@ -121,6 +121,10 @@ Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneu
 
 Pour le front avec rechargement à chaud : `docker compose stop frontend`, puis `npm start` dans `frontend` (http://localhost:4200).
 
+## Déploiement Kubernetes (Minikube)
+
+Environnement « prod » local : PostgreSQL et Keycloak en mode production dans un cluster Minikube (les services suivront). Voir [k8s/README.md](./k8s/README.md) (Linux et Windows).
+
 ## Membres
 Fouade
 Myrieme

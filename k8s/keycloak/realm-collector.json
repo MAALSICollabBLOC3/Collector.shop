@@ -1,0 +1,87 @@
+{
+  "realm": "collector",
+  "displayName": "Collector.shop",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "passwordPolicy": "length(12) and notUsername and notEmail",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr",
+    "en"
+  ],
+  "defaultLocale": "fr",
+  "roles": {
+    "realm": [
+      {
+        "name": "ACHETEUR",
+        "description": "Client inscrit pouvant acheter (attribué à l'inscription)"
+      },
+      {
+        "name": "VENDEUR",
+        "description": "Vendeur particulier pouvant publier des articles"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Administrateur du back-office et modérateur"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}"
+      },
+      {
+        "name": "default-roles-collector",
+        "description": "Rôles attribués automatiquement à tout nouvel inscrit",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "ACHETEUR"
+          ]
+        }
+      }
+    ]
+  },
+  "defaultRole": {
+    "name": "default-roles-collector"
+  },
+  "clients": [
+    {
+      "clientId": "collector-frontend",
+      "name": "Application Angular Collector.shop",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://collector.local",
+      "redirectUris": [
+        "http://collector.local/*"
+      ],
+      "webOrigins": [
+        "http://collector.local"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://collector.local/*"
+      }
+    }
+  ]
+}
