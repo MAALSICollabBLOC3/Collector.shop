@@ -7,20 +7,21 @@
 #    - Loki                  : stockage et recherche des logs
 #    - Alloy                 : agent qui collecte les logs des pods -> Loki
 #
-#  Déploiement complet en une commande :
+#  Ce Makefile n'est pas lancé directement : le point d'entrée est le script
+#  scripts/deploy-monitoring.sh, qui lui transmet ses arguments.
 #
-#      GRAFANA_ADMIN_PASSWORD='mon-mot-de-passe' make deploy
+#  Déploiement complet (le mot de passe admin de Grafana est généré au premier
+#  déploiement et affiché à la fin) :
+#
+#      ./scripts/deploy-monitoring.sh
 #
 #  Puis accès aux interfaces (une commande par terminal) :
 #
-#      make grafana       -> http://localhost:3000  (métriques + logs)
-#      make prometheus    -> http://localhost:9090
-#      make alertmanager  -> http://localhost:9093
+#      ./scripts/deploy-monitoring.sh grafana       -> http://localhost:3000
+#      ./scripts/deploy-monitoring.sh prometheus    -> http://localhost:9090
+#      ./scripts/deploy-monitoring.sh alertmanager  -> http://localhost:9093
 #
-#  Le Makefile fonctionne depuis n'importe quel dossier :
-#      make -C k8s/monitoring deploy
-#
-#  `make help` liste toutes les cibles disponibles.
+#  `./scripts/deploy-monitoring.sh help` liste toutes les cibles disponibles.
 # =============================================================================
 
 # Toutes les étapes d'une recette s'exécutent dans un seul shell, qui s'arrête
@@ -31,7 +32,7 @@ SHELL         := /bin/bash
 .DEFAULT_GOAL := help
 
 # -----------------------------------------------------------------------------
-#  Paramètres (surchargeables : `make deploy NAMESPACE=autre`)
+#  Paramètres (surchargeables : `./scripts/deploy-monitoring.sh deploy NAMESPACE=autre`)
 # -----------------------------------------------------------------------------
 
 # Dossier du Makefile : les chemins des fichiers de valeurs partent de là,
@@ -50,31 +51,46 @@ GRAFANA_REPO_URL  ?= https://grafana.github.io/helm-charts
 PROM_RELEASE ?= monitoring
 PROM_CHART   ?= $(PROM_REPO_NAME)/kube-prometheus-stack
 PROM_VALUES  ?= $(MONITORING_DIR)values-kube-prometheus-stack.yaml
-PROM_VERSION ?=
 
 # Loki (logs). Le nom de release "loki" donne le service
 # loki.monitoring.svc:3100, utilisé par Alloy et par la datasource Grafana.
 LOKI_RELEASE ?= loki
 LOKI_CHART   ?= $(GRAFANA_REPO_NAME)/loki
 LOKI_VALUES  ?= $(MONITORING_DIR)values-loki.yaml
-LOKI_VERSION ?=
 
 # Alloy (agent de collecte des logs)
 ALLOY_RELEASE ?= alloy
 ALLOY_CHART   ?= $(GRAFANA_REPO_NAME)/alloy
 ALLOY_VALUES  ?= $(MONITORING_DIR)values-alloy.yaml
-ALLOY_VERSION ?=
 
-# Les variables *_VERSION sont vides par défaut, ce qui installe la dernière
-# version du chart. Pour figer une version :
-#     make deploy LOKI_VERSION=6.x.y
+# Headlamp (interface web Kubernetes, vue Map = cartographie du cluster).
+# Installé dans kube-system, à part de la stack de monitoring.
+HEADLAMP_REPO_NAME ?= headlamp
+HEADLAMP_REPO_URL  ?= https://kubernetes-sigs.github.io/headlamp/
+HEADLAMP_RELEASE   ?= headlamp
+HEADLAMP_CHART     ?= $(HEADLAMP_REPO_NAME)/headlamp
+HEADLAMP_NAMESPACE ?= kube-system
+# Durée de validité du jeton de connexion (cible headlamp-token)
+HEADLAMP_TOKEN_DURATION ?= 8h
+
+# Versions figées des charts, pour qu'un même dépôt installe toujours la même
+# stack. Pour monter de version : lire les notes de version du chart (les CRD
+# de kube-prometheus-stack ne sont pas mises à jour par Helm), lister les
+# versions avec `helm search repo <chart> --versions`, modifier la ligne,
+# tester sur minikube, commiter.
+# Essai ponctuel : ./scripts/deploy-monitoring.sh deploy LOKI_VERSION=x.y.z (vide = dernière version).
+PROM_VERSION     ?= 94.4.2
+LOKI_VERSION     ?= 7.7.0
+ALLOY_VERSION    ?= 1.16.0
+HEADLAMP_VERSION ?= 0.46.0
 
 # Secret contenant les identifiants admin de Grafana. Le fichier de valeurs
 # y fait référence (grafana.admin.existingSecret).
 GRAFANA_SECRET     ?= grafana-admin
 GRAFANA_ADMIN_USER ?= admin
-# GRAFANA_ADMIN_PASSWORD se passe en variable d'environnement : il n'a pas de
-# valeur par défaut, pour qu'aucun mot de passe ne soit écrit dans le dépôt.
+# Le mot de passe n'est jamais écrit dans le dépôt : il est généré au premier
+# déploiement (cible secret). GRAFANA_ADMIN_PASSWORD, en variable
+# d'environnement, permet d'en imposer un.
 
 # Driver minikube et délai d'attente de `helm --wait`
 MINIKUBE_DRIVER ?= docker
@@ -85,18 +101,23 @@ GRAFANA_PORT      ?= 3000
 PROMETHEUS_PORT   ?= 9090
 ALERTMANAGER_PORT ?= 9093
 ALLOY_PORT        ?= 12345
+HEADLAMP_PORT     ?= 4466
 
 # Noms des services créés par kube-prometheus-stack (préfixés par la release)
 SVC_GRAFANA      := $(PROM_RELEASE)-grafana
 SVC_PROMETHEUS   := $(PROM_RELEASE)-kube-prometheus-prometheus
 SVC_ALERTMANAGER := $(PROM_RELEASE)-kube-prometheus-alertmanager
 
+# Commande de l'utilisateur, citée dans les messages
+RUN := ./scripts/deploy-monitoring.sh
+
 # Options communes à tous les `helm upgrade --install`
 HELM_INSTALL := helm upgrade --install --namespace $(NAMESPACE) --wait --timeout $(HELM_TIMEOUT)
 
 .PHONY: help install-tools check-tools minikube namespace helm-repo secret \
         install-prometheus install-loki install-alloy servicemonitors rules dashboards install deploy status \
-        grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy
+        grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy \
+        install-headlamp headlamp headlamp-token uninstall-headlamp
 
 # -----------------------------------------------------------------------------
 #  Aide
@@ -107,7 +128,7 @@ help:
 	@echo "Cibles disponibles :"
 	@awk '/^## /{desc=substr($$0,4); next} /^[a-zA-Z_-]+:/{if(desc){split($$1,t,":"); printf "  \033[36m%-19s\033[0m %s\n", t[1], desc}; desc=""}' $(MAKEFILE_LIST)
 	@echo
-	@echo "Déploiement complet : GRAFANA_ADMIN_PASSWORD='...' make deploy"
+	@echo "Déploiement complet : $(RUN)  (sans argument)"
 
 # -----------------------------------------------------------------------------
 #  Prérequis
@@ -130,7 +151,7 @@ install-tools:
 check-tools:
 	@for tool in docker kubectl minikube helm; do
 		if ! command -v $$tool >/dev/null; then
-			echo "ERREUR : '$$tool' est introuvable. Lancez 'make install-tools' (docker et kubectl s'installent à part)."
+			echo "ERREUR : '$$tool' est introuvable. Lancez '$(RUN) install-tools' (docker et kubectl s'installent à part)."
 			exit 1
 		fi
 	done
@@ -158,23 +179,24 @@ helm-repo:
 	helm repo add $(GRAFANA_REPO_NAME) $(GRAFANA_REPO_URL) --force-update
 	helm repo update $(PROM_REPO_NAME) $(GRAFANA_REPO_NAME)
 
-## Crée le secret admin Grafana à partir de GRAFANA_ADMIN_PASSWORD
-# - Mot de passe fourni : le secret est créé, ou mis à jour s'il existe.
-# - Pas de mot de passe et secret déjà présent : on garde le secret existant.
-# - Pas de mot de passe et pas de secret : erreur, le déploiement s'arrête.
+## Crée le secret admin Grafana (mot de passe généré s'il n'existe pas encore)
+# - GRAFANA_ADMIN_PASSWORD fourni : le secret est créé, ou mis à jour.
+# - Secret déjà présent : il est conservé, le mot de passe ne change pas.
+# - Sinon : un mot de passe aléatoire est généré (affiché à la fin du deploy).
 secret: namespace
 	@if [ -n "$${GRAFANA_ADMIN_PASSWORD:-}" ]; then
-		kubectl -n $(NAMESPACE) create secret generic $(GRAFANA_SECRET) \
-			--from-literal=admin-user='$(GRAFANA_ADMIN_USER)' \
-			--from-literal=admin-password="$$GRAFANA_ADMIN_PASSWORD" \
-			--dry-run=client -o yaml | kubectl apply -f -
+		password="$$GRAFANA_ADMIN_PASSWORD"
 	elif kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) >/dev/null 2>&1; then
 		echo "Secret '$(GRAFANA_SECRET)' déjà présent : conservé tel quel."
+		exit 0
 	else
-		echo "ERREUR : le secret '$(GRAFANA_SECRET)' n'existe pas encore."
-		echo "Relancez avec : GRAFANA_ADMIN_PASSWORD='...' make deploy"
-		exit 1
+		password=$$(head -c 24 /dev/urandom | base64 | tr -d '+/=')
+		echo "Secret '$(GRAFANA_SECRET)' absent : mot de passe admin Grafana généré."
 	fi
+	kubectl -n $(NAMESPACE) create secret generic $(GRAFANA_SECRET) \
+		--from-literal=admin-user='$(GRAFANA_ADMIN_USER)' \
+		--from-literal=admin-password="$$password" \
+		--dry-run=client -o yaml | kubectl apply -f -
 
 ## Installe ou met à jour kube-prometheus-stack (Prometheus, Grafana, Alertmanager)
 install-prometheus: helm-repo secret
@@ -214,7 +236,15 @@ install: install-prometheus install-loki install-alloy servicemonitors rules das
 ## Déploie toute la stack : minikube, namespace, dépôts, secret, puis les 3 charts
 deploy: minikube install status
 	@echo
-	@echo "Stack déployée. Accès : 'make grafana', puis Explore > Loki pour les logs."
+	@echo "Stack déployée."
+	@echo
+	@echo "Identifiants Grafana :"
+	@$(MAKE) --no-print-directory credentials
+	@echo
+	@echo "Accès (une commande par terminal) :"
+	@echo "  $(RUN) grafana       # http://localhost:$(GRAFANA_PORT)  (logs : Explore > Loki)"
+	@echo "  $(RUN) prometheus    # http://localhost:$(PROMETHEUS_PORT)"
+	@echo "  $(RUN) alertmanager  # http://localhost:$(ALERTMANAGER_PORT)"
 
 # -----------------------------------------------------------------------------
 #  Accès aux interfaces (port-forward, Ctrl+C pour arrêter)
@@ -222,7 +252,7 @@ deploy: minikube install status
 
 ## Port-forward Grafana sur http://localhost:3000
 grafana:
-	@echo "Grafana : http://localhost:$(GRAFANA_PORT)  (identifiants : make credentials)"
+	@echo "Grafana : http://localhost:$(GRAFANA_PORT)  (identifiants : $(RUN) credentials)"
 	kubectl -n $(NAMESPACE) port-forward svc/$(SVC_GRAFANA) $(GRAFANA_PORT):80
 
 ## Port-forward Prometheus sur http://localhost:9090
@@ -242,8 +272,50 @@ alloy-ui:
 
 ## Affiche les identifiants admin de Grafana stockés dans le secret
 credentials:
-	@echo "user     : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-user}' | base64 -d)"
-	@echo "password : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-password}' | base64 -d)"
+	@echo "  utilisateur  : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-user}' | base64 -d)"
+	@echo "  mot de passe : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-password}' | base64 -d)"
+
+# -----------------------------------------------------------------------------
+#  Headlamp : cartographie dynamique du cluster (vue Map)
+# -----------------------------------------------------------------------------
+#  Le chart crée le compte de service "headlamp" lié à cluster-admin : le jeton
+#  donne tous les droits sur le cluster. Réservé au minikube local.
+
+## Installe ou met à jour Headlamp (interface web Kubernetes, dans kube-system)
+install-headlamp: minikube
+	helm repo add $(HEADLAMP_REPO_NAME) $(HEADLAMP_REPO_URL) --force-update
+	helm repo update $(HEADLAMP_REPO_NAME)
+	helm upgrade --install $(HEADLAMP_RELEASE) $(HEADLAMP_CHART) \
+		--namespace $(HEADLAMP_NAMESPACE) --wait --timeout $(HELM_TIMEOUT) \
+		$(if $(HEADLAMP_VERSION),--version $(HEADLAMP_VERSION))
+	@echo
+	@echo "Headlamp installé."
+	@echo
+	@echo "Jeton de connexion (valable $(HEADLAMP_TOKEN_DURATION)) :"
+	@$(MAKE) --no-print-directory headlamp-token
+	@echo
+	@echo "Accès : '$(RUN) headlamp' (affiche aussi un nouveau jeton), puis menu Map."
+
+## Affiche un jeton de connexion Headlamp (validité : HEADLAMP_TOKEN_DURATION)
+headlamp-token:
+	@kubectl -n $(HEADLAMP_NAMESPACE) create token $(HEADLAMP_RELEASE) --duration=$(HEADLAMP_TOKEN_DURATION)
+	@echo
+
+## Affiche un jeton de connexion, puis port-forward Headlamp sur http://localhost:4466
+headlamp:
+	@echo "Jeton de connexion (valable $(HEADLAMP_TOKEN_DURATION)) :"
+	@$(MAKE) --no-print-directory headlamp-token
+	@echo
+	@echo "Headlamp : http://localhost:$(HEADLAMP_PORT)  (coller le jeton ci-dessus, puis menu Map)"
+	kubectl -n $(HEADLAMP_NAMESPACE) port-forward svc/$(HEADLAMP_RELEASE) $(HEADLAMP_PORT):80
+
+## Désinstalle Headlamp
+uninstall-headlamp:
+	if helm -n $(HEADLAMP_NAMESPACE) status $(HEADLAMP_RELEASE) >/dev/null 2>&1; then
+		helm uninstall $(HEADLAMP_RELEASE) --namespace $(HEADLAMP_NAMESPACE)
+	else
+		echo "Aucune release '$(HEADLAMP_RELEASE)' dans '$(HEADLAMP_NAMESPACE)'."
+	fi
 
 # -----------------------------------------------------------------------------
 #  Suivi et nettoyage

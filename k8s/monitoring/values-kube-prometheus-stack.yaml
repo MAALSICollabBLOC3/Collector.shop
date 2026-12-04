@@ -34,3 +34,20 @@ prometheus:
           resources:
             requests:
               storage: 5Gi
+
+# -----------------------------------------------------------------------------
+#  Composants du plan de contrôle non surveillés (spécifique à minikube)
+# -----------------------------------------------------------------------------
+# Dans minikube, etcd, kube-scheduler et kube-controller-manager n'écoutent
+# leurs métriques que sur 127.0.0.1 : Prometheus ne peut pas les lire. Laissés
+# activés, ils créent des cibles DOWN et de fausses alertes (etcdInsufficientMembers
+# critique, TargetDown, KubeSchedulerInstanceUnreachable...). On désactive leurs
+# ServiceMonitors ; les règles d'alerte associées sont retirées avec eux.
+# Sur un vrai cluster (managé ou kubeadm), ces composants sont généralement
+# gérés par l'hébergeur ou exposés autrement : à réévaluer au cas par cas.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false

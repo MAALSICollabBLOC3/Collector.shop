@@ -1,0 +1,8 @@
+# Namespace de l'application. Les ServiceMonitors de k8s/monitoring/ cherchent
+# les Services dans "collector" : ne pas utiliser default ni monitoring.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: collector
+  labels:
+    app.kubernetes.io/part-of: collector-shop
