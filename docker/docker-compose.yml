@@ -122,6 +122,8 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD}
     # Aucun port publié : le service n'est joignable que via la gateway.
+    # Pas de dépendance à Kafka : les événements attendent dans l'outbox (PostgreSQL)
+    # tant que Kafka n'est pas prêt ; clients démarre et répond sans lui.
     depends_on:
       postgres:
         condition: service_healthy

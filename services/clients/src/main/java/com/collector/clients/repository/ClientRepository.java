@@ -14,6 +14,7 @@ public interface ClientRepository extends JpaRepository<Client, UUID> {
      * Crée le profil s'il n'existe pas encore, sans erreur s'il existe déjà.
      * "ON CONFLICT DO NOTHING" rend la création sûre même si deux requêtes
      * de la même personne arrivent en même temps à sa première visite.
+     * @return 1 si le profil vient d'être créé, 0 s'il existait déjà
      */
     @Modifying
     @Query(value = """
@@ -21,7 +22,7 @@ public interface ClientRepository extends JpaRepository<Client, UUID> {
             VALUES (:id, :pseudo, :prenom, :nom, :langue)
             ON CONFLICT (id) DO NOTHING
             """, nativeQuery = true)
-    void creerSiAbsent(@Param("id") UUID id,
+    int creerSiAbsent(@Param("id") UUID id,
                        @Param("pseudo") String pseudo,
                        @Param("prenom") String prenom,
                        @Param("nom") String nom,

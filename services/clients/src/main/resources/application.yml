@@ -22,6 +22,22 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  kafka:
+    # Kafka de docker-compose, publié sur ce PC
+    bootstrap-servers: localhost:9094
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Message confirmé seulement une fois écrit par le broker ; jamais en double
+      # à cause d'une nouvelle tentative réseau (producteur idempotent)
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Kafka arrêté : abandon rapide, l'outbox réessaiera (sinon blocage d'une minute)
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 8000
+
   mvc:
     problemdetails:
       enabled: true             # erreurs au format standard RFC 9457

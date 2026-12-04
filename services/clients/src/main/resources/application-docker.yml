@@ -6,6 +6,9 @@ spring:
   datasource:
     url: jdbc:postgresql://postgres:5432/clients
 
+  kafka:
+    bootstrap-servers: kafka:9092
+
   security:
     oauth2:
       resourceserver:

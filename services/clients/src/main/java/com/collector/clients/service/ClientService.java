@@ -1,6 +1,8 @@
 package com.collector.clients.service;
 
 import com.collector.clients.dto.ModifierInteretsRequest;
+import com.collector.clients.evenement.Outbox;
+import com.collector.clients.evenement.ProfilMisAJour;
 import com.collector.clients.dto.ModifierProfilRequest;
 import com.collector.clients.dto.ProfilResponse;
 import com.collector.clients.exception.CompteSuspenduException;
@@ -11,6 +13,7 @@ import com.collector.clients.repository.ClientRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Service
@@ -19,9 +22,11 @@ public class ClientService {
     private static final String LANGUE_PAR_DEFAUT = "fr";
 
     private final ClientRepository clientRepository;
+    private final Outbox outbox;
 
-    public ClientService(ClientRepository clientRepository) {
+    public ClientService(ClientRepository clientRepository, Outbox outbox) {
         this.clientRepository = clientRepository;
+        this.outbox = outbox;
     }
 
     /** Renvoie le profil de la personne connectée, créé automatiquement à sa première visite. */
@@ -37,8 +42,13 @@ public class ClientService {
         if (clientRepository.existsByPseudoIgnoreCaseAndIdNot(demande.pseudo(), client.getId())) {
             throw new PseudoDejaPrisException(demande.pseudo());
         }
+        boolean pseudoChange = !demande.pseudo().equals(client.getPseudo());
         client.modifierProfil(demande.pseudo(), demande.prenom(), demande.nom(), demande.langue());
         clientRepository.saveAndFlush(client);
+        if (pseudoChange) {
+            // Même transaction : si l'enregistrement échoue, l'événement n'existe pas non plus
+            publierProfil(client);
+        }
         return ClientMapper.versProfil(client, identite);
     }
 
@@ -52,18 +62,27 @@ public class ClientService {
 
     private Client chargerOuCreer(IdentiteConnectee identite) {
         Client client = clientRepository.findById(identite.id()).orElseGet(() -> {
-            clientRepository.creerSiAbsent(
+            int cree = clientRepository.creerSiAbsent(
                     identite.id(),
                     pseudoParDefaut(identite.id()),
                     identite.prenom(),
                     identite.nom(),
                     langueSupportee(identite.locale()));
-            return clientRepository.findById(identite.id()).orElseThrow();
+            Client nouveau = clientRepository.findById(identite.id()).orElseThrow();
+            if (cree == 1) {
+                // Seule la requête qui a réellement créé le profil publie l'événement
+                publierProfil(nouveau);
+            }
+            return nouveau;
         });
         if (client.estSuspendu()) {
             throw new CompteSuspenduException();
         }
         return client;
+    }
+
+    private void publierProfil(Client client) {
+        outbox.profilMisAJour(new ProfilMisAJour(client.getId(), client.getPseudo(), Instant.now()));
     }
 
     /**

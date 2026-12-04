@@ -102,6 +102,8 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/clients/me
 | PUT | `/api/clients/me` | ACHETEUR | Modifier pseudo, prénom, nom, langue |
 | PUT | `/api/clients/me/interets` | ACHETEUR | Remplacer la liste des centres d'intérêt |
 
+Événements publiés sur Kafka (topic `clients.profils`, clé = identifiant de la personne) : `ProfilMisAJour { clientId, pseudo, date }`, à la création du profil et à chaque changement de pseudo. Ils passent par une **outbox** : l'événement est écrit dans la table `evenement_sortant` dans la même transaction que le pseudo, puis publié toutes les 2 secondes. Si Kafka est arrêté, les événements attendent dans la table et partent à son retour : rien n'est perdu.
+
 ### Service `catalogue` (articles en vente)
 
 ```bash
