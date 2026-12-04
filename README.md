@@ -123,7 +123,7 @@ Pour le front avec rechargement à chaud : `docker compose stop frontend`, puis 
 
 ## Déploiement Kubernetes (Minikube)
 
-Environnement « prod » local : toute l'application (PostgreSQL, Keycloak, clients, gateway, frontend) dans un cluster Minikube, à partir des images publiées sur ghcr.io. Accès : https://collector.local. Voir [k8s/README.md](./k8s/README.md) (Linux et Windows).
+Environnement « prod » local : toute l'application (PostgreSQL, Keycloak, clients, gateway, frontend) dans un cluster Minikube, à partir des images publiées sur ghcr.io, avec la supervision (Prometheus, Grafana, Alertmanager, Loki). Accès : https://collector.local et https://grafana.collector.local. Voir [k8s/README.md](./k8s/README.md) (Linux et Windows).
 
 ## Membres
 Fouade

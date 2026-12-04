@@ -12,6 +12,7 @@ Décision : [ADR 003](../docs/decisions/003-minikube.md). L'application tourne d
 | `clients/` | Service clients (profils), 2 exemplaires | interne : `clients:8081` (pas d'Ingress) |
 | `gateway/` | Gateway, 2 exemplaires | https://api.collector.local/api (seul `/api` est publié) |
 | `frontend/` | Application web Angular (nginx), 2 exemplaires | https://collector.local |
+| `monitoring/` | Supervision (espace de noms `monitoring`) : voir [Monitoring](#monitoring) | https://grafana.collector.local |
 
 Les services utilisent **les mêmes images** que Docker Compose, publiées par la CI sur ghcr.io : seules les adresses changent, par variables d'environnement (un `ConfigMap` par service). La version déployée est fixée à un seul endroit, la section `images` de [kustomization.yaml](kustomization.yaml) (tag = début du commit, jamais `latest`). Pour mettre à jour : changer ce tag puis `kubectl apply -k k8s/`.
 
@@ -84,7 +85,7 @@ Le navigateur doit savoir que `*.collector.local` désigne le cluster.
 | | Linux | Windows |
 | --- | --- | --- |
 | Fichier | `/etc/hosts` (avec `sudo`) | `C:\Windows\System32\drivers\etc\hosts` (éditeur lancé en administrateur) |
-| Ligne à ajouter | `192.168.49.2 collector.local api.collector.local auth.collector.local` (adresse donnée par `minikube ip`) | `127.0.0.1 collector.local api.collector.local auth.collector.local` |
+| Ligne à ajouter | `192.168.49.2 collector.local api.collector.local auth.collector.local grafana.collector.local` (adresse donnée par `minikube ip`) | `127.0.0.1 collector.local api.collector.local auth.collector.local grafana.collector.local` |
 | En plus | rien | laisser tourner `minikube tunnel` dans un terminal Ubuntu (WSL2) |
 
 Application : https://collector.local. Le realm « prod » n'a aucun compte : en créer un avec **« S'inscrire »** sur la page de connexion (rôle ACHETEUR attribué automatiquement).
@@ -96,6 +97,45 @@ https://auth.collector.local, utilisateur `admin`. Mot de passe :
 ```bash
 kubectl get secret keycloak-admin -n collector -o jsonpath='{.data.password}' | base64 -d; echo
 ```
+
+## Monitoring
+
+Installation (après `./scripts/k8s-secrets.sh`, relançable pour mettre à jour) :
+
+```bash
+./scripts/k8s-monitoring.sh
+```
+
+| Outil | Rôle | Installation |
+| --- | --- | --- |
+| Prometheus | Collecte les métriques toutes les 15 s : services Java (port technique `management`, `/actuator/prometheus`), Keycloak (`/metrics`), cluster (nœud, pods) | chart `kube-prometheus-stack` |
+| Alertmanager | Reçoit les alertes de Prometheus | idem |
+| Grafana | Tableaux de bord et journaux : https://grafana.collector.local | idem |
+| Loki | Stocke les journaux de tous les pods (7 jours) | chart `loki` |
+| Alloy | Lit les journaux des pods (API Kubernetes) et les envoie à Loki | chart `alloy` |
+
+Les versions des charts sont fixées dans `scripts/k8s-monitoring.sh`, leurs réglages dans `monitoring/values-*.yaml`. Ce qui est propre à Collector est dans `monitoring/` :
+
+| Fichier | Contenu |
+| --- | --- |
+| `servicemonitors.yaml` | Ce que Prometheus lit : clients, gateway, keycloak |
+| `alertes.yaml` | Service indisponible ou dégradé, redémarrages en boucle, plus de 5 % d'erreurs 5xx, réponses lentes (p95 > 1 s), mémoire JVM saturée |
+| `dashboards/collector-vue-ensemble.json` | Tableau de bord « Collector.shop - Vue d'ensemble » (disponibilité, trafic, erreurs, temps de réponse, connexions Keycloak, ressources, journaux d'erreur). Les tableaux JVM et Spring Boot de la communauté sont dans le dossier « Communauté » |
+
+Accès :
+
+```bash
+# Grafana : https://grafana.collector.local, utilisateur admin, mot de passe :
+kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
+
+# Prometheus et Alertmanager (non exposés) : par redirection de port
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090    # http://localhost:9090
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093  # http://localhost:9093
+```
+
+Dans Grafana, les alertes sont aussi visibles dans *Alerting → Alert rules*, et les journaux dans *Explore → Loki* (ex. `{namespace="collector", app="clients"}`).
+
+L'alerte « Watchdog » est toujours active : c'est un signal de vie de la chaîne d'alerte, pas un problème.
 
 ## Commandes utiles
 

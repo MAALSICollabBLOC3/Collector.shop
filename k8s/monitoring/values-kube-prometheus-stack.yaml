@@ -1,0 +1,108 @@
+# =============================================================================
+# kube-prometheus-stack : Prometheus, Alertmanager, Grafana, métriques du cluster.
+# Installé par scripts/k8s-monitoring.sh (version du chart fixée dans le script).
+# =============================================================================
+
+# Composants du plan de contrôle non joignables sur Minikube (écoutent sur 127.0.0.1) :
+# les surveiller ne produirait que de fausses alertes « cible injoignable ».
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Lire TOUS les ServiceMonitors et règles d'alerte du cluster (pas seulement ceux du chart)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 7d
+    # Volume persistant : l'historique des métriques survit au redémarrage du pod
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+grafana:
+  # Identifiants admin : secret grafana-admin créé par scripts/k8s-secrets.sh
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  grafana.ini:
+    server:
+      root_url: https://grafana.collector.local
+    # Pas d'appel vers grafana.com pour les statistiques d'usage
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts: [grafana.collector.local]
+    tls:
+      - secretName: collector-tls
+        hosts: [grafana.collector.local]
+  # Journaux (Loki) consultables dans Grafana, à côté des métriques (Prometheus)
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc:3100
+  # Tableaux de bord : ConfigMaps portant l'étiquette grafana_dashboard (k8s/monitoring/)
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+  # Tableaux de bord de la communauté (grafana.com), téléchargés à l'installation
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: communaute
+          folder: Communauté
+          type: file
+          options:
+            path: /var/lib/grafana/dashboards/communaute
+  dashboards:
+    communaute:
+      jvm-micrometer:
+        gnetId: 4701
+        revision: 10
+        datasource: Prometheus
+      spring-boot:
+        gnetId: 19004
+        revision: 1
+        datasource: Prometheus
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 512Mi

@@ -8,59 +8,81 @@
 # Un secret déjà présent n'est JAMAIS remplacé : les mots de passe de PostgreSQL
 # sont figés dans la base à son premier démarrage. Pour repartir de zéro :
 #   kubectl delete namespace collector   (supprime aussi les données)
+# Exception : le certificat est refait s'il ne couvre pas toutes les adresses.
 # =============================================================================
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-collector}"
+RACINE="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Adresses servies en HTTPS par l'Ingress
+HOTES=(collector.local api.collector.local auth.collector.local grafana.collector.local)
 
 # Mot de passe alphanumérique (pas de caractère spécial : sans risque dans une URL JDBC ou du SQL)
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 32; }
 
-# create_secret <nom> <clé=valeur>... : ne fait rien si le secret existe déjà
+# create_secret <namespace> <nom> <clé=valeur>... : ne fait rien si le secret existe déjà
 create_secret() {
-  local nom="$1"; shift
-  if kubectl get secret "$nom" -n "$NAMESPACE" >/dev/null 2>&1; then
-    echo "= secret ${nom} : déjà présent, conservé"
+  local ns="$1" nom="$2"; shift 2
+  if kubectl get secret "$nom" -n "$ns" >/dev/null 2>&1; then
+    echo "= secret ${ns}/${nom} : déjà présent, conservé"
     return
   fi
   local args=()
   for paire in "$@"; do args+=("--from-literal=${paire}"); done
-  kubectl create secret generic "$nom" -n "$NAMESPACE" "${args[@]}" >/dev/null
-  kubectl label secret "$nom" -n "$NAMESPACE" app.kubernetes.io/part-of=collector >/dev/null
-  echo "+ secret ${nom} : créé"
+  kubectl create secret generic "$nom" -n "$ns" "${args[@]}" >/dev/null
+  kubectl label secret "$nom" -n "$ns" app.kubernetes.io/part-of=collector >/dev/null
+  echo "+ secret ${ns}/${nom} : créé"
 }
 
-# L'espace de noms doit exister avant ses secrets (même définition que k8s/namespace.yaml)
-kubectl apply -f "$(dirname "$0")/../k8s/namespace.yaml" >/dev/null
+# Les espaces de noms doivent exister avant leurs secrets
+kubectl apply -f "$RACINE/k8s/namespace.yaml" -f "$RACINE/k8s/monitoring/namespace.yaml" >/dev/null
 
-create_secret postgres-credentials \
+# --- Application ---------------------------------------------------------------
+create_secret collector postgres-credentials \
   "POSTGRES_USER=postgres" \
   "POSTGRES_PASSWORD=$(gen)" \
   "KEYCLOAK_DB_PASSWORD=$(gen)" \
   "CLIENTS_DB_PASSWORD=$(gen)"
 
-create_secret keycloak-admin \
+create_secret collector keycloak-admin \
   "username=admin" \
   "password=$(gen)"
 
-# Certificat HTTPS des 3 adresses, signé par l'autorité locale de mkcert (reconnue par
-# le navigateur après « mkcert -install »). La clé privée ne quitte pas le cluster :
-# fichiers temporaires supprimés aussitôt.
-if kubectl get secret collector-tls -n "$NAMESPACE" >/dev/null 2>&1; then
+# --- Supervision ---------------------------------------------------------------
+create_secret monitoring grafana-admin \
+  "admin-user=admin" \
+  "admin-password=$(gen)"
+
+# --- Certificat HTTPS ----------------------------------------------------------
+# Signé par l'autorité locale de mkcert (reconnue par le navigateur après
+# « mkcert -install »). Même certificat dans les deux espaces de noms (un Ingress ne
+# lit que les secrets du sien). Fichiers temporaires supprimés aussitôt.
+
+# Le certificat existant couvre-t-il toutes les adresses ?
+certificat_complet() {
+  local ns="$1" sans
+  sans=$(kubectl get secret collector-tls -n "$ns" -o jsonpath='{.data.tls\.crt}' 2>/dev/null \
+    | base64 -d 2>/dev/null | openssl x509 -noout -ext subjectAltName 2>/dev/null) || return 1
+  for h in "${HOTES[@]}"; do grep -q "DNS:${h}\b" <<<"$sans" || return 1; done
+}
+
+if certificat_complet collector && certificat_complet monitoring; then
   echo "= secret collector-tls : déjà présent, conservé"
 elif ! command -v mkcert >/dev/null 2>&1; then
   echo "! secret collector-tls : mkcert absent, HTTPS impossible (voir k8s/README.md)" >&2
   exit 1
 else
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  mkcert -cert-file "$tmp/tls.crt" -key-file "$tmp/tls.key" \
-    collector.local api.collector.local auth.collector.local >/dev/null 2>&1
-  kubectl create secret tls collector-tls -n "$NAMESPACE" \
-    --cert="$tmp/tls.crt" --key="$tmp/tls.key" >/dev/null
-  kubectl label secret collector-tls -n "$NAMESPACE" app.kubernetes.io/part-of=collector >/dev/null
-  echo "+ secret collector-tls : créé (certificat mkcert)"
+  mkcert -cert-file "$tmp/tls.crt" -key-file "$tmp/tls.key" "${HOTES[@]}" >/dev/null 2>&1
+  for ns in collector monitoring; do
+    kubectl create secret tls collector-tls -n "$ns" \
+      --cert="$tmp/tls.crt" --key="$tmp/tls.key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl label secret collector-tls -n "$ns" app.kubernetes.io/part-of=collector --overwrite >/dev/null
+  done
+  echo "+ secret collector-tls : créé (certificat mkcert : ${HOTES[*]})"
 fi
 
 echo
-echo "Mot de passe de la console Keycloak (utilisateur admin) :"
-echo "  kubectl get secret keycloak-admin -n ${NAMESPACE} -o jsonpath='{.data.password}' | base64 -d; echo"
+echo "Mots de passe (utilisateur admin) :"
+echo "  Keycloak : kubectl get secret keycloak-admin -n collector -o jsonpath='{.data.password}' | base64 -d; echo"
+echo "  Grafana  : kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo"

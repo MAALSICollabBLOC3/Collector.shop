@@ -1,0 +1,6 @@
+# Espace de noms de la supervision. Pas de Pod Security « restricted » ici :
+# node-exporter (métriques du nœud) a besoin d'accéder au système hôte.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring

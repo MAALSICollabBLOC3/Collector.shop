@@ -1,0 +1,60 @@
+# =============================================================================
+# Loki : stockage des journaux de tous les pods (envoyés par Alloy).
+# Mode « une seule instance », stockage sur disque : adapté à Minikube.
+# Installé par scripts/k8s-monitoring.sh (version du chart fixée dans le script).
+# =============================================================================
+deploymentMode: SingleBinary
+
+loki:
+  # Un seul « locataire » : pas d'authentification entre Alloy, Grafana et Loki
+  # (Loki n'est joignable que dans le cluster)
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  # Durée de conservation des journaux
+  limits_config:
+    retention_period: 168h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+
+# Composants des autres modes de déploiement : désactivés
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false

@@ -1,0 +1,30 @@
+# =============================================================================
+# Supervision propre à Collector.shop : quoi lire (ServiceMonitors), quand
+# alerter (règles), quoi afficher (tableaux de bord).
+# Appliqué par scripts/k8s-monitoring.sh, APRÈS l'installation des charts Helm
+# (qui créent les types ServiceMonitor et PrometheusRule).
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: monitoring
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: collector
+
+resources:
+  - servicemonitors.yaml
+  - alertes.yaml
+
+# Tableaux de bord chargés automatiquement par Grafana (étiquette grafana_dashboard)
+configMapGenerator:
+  - name: dashboard-collector
+    files:
+      - dashboards/collector-vue-ensemble.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: Collector

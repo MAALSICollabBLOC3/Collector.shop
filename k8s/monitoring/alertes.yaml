@@ -1,0 +1,77 @@
+# Règles d'alerte de Collector.shop, évaluées par Prometheus et envoyées à Alertmanager.
+# Les requêtes techniques (/actuator : sondes, Prometheus) sont exclues des calculs.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: collector-alertes
+  labels:
+    app.kubernetes.io/name: collector-alertes
+spec:
+  groups:
+    - name: collector.disponibilite
+      rules:
+        - alert: CollectorServiceIndisponible
+          expr: kube_deployment_status_replicas_available{namespace="collector"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.deployment }} : aucun exemplaire disponible"
+            description: "Le service {{ $labels.deployment }} ne répond plus depuis 1 minute."
+
+        - alert: CollectorServiceDegrade
+          expr: |
+            kube_deployment_status_replicas_available{namespace="collector"}
+              < kube_deployment_spec_replicas{namespace="collector"}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.deployment }} : exemplaires manquants"
+            description: "{{ $labels.deployment }} tourne avec moins d'exemplaires que prévu depuis 5 minutes."
+
+        - alert: CollectorRedemarragesEnBoucle
+          expr: increase(kube_pod_container_status_restarts_total{namespace="collector"}[15m]) > 3
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} redémarre en boucle"
+            description: "Plus de 3 redémarrages en 15 minutes : voir les journaux du pod dans Grafana (Loki)."
+
+    - name: collector.performances
+      rules:
+        - alert: CollectorTauxErreursEleve
+          expr: |
+            sum by (application) (rate(http_server_requests_seconds_count{status=~"5..", uri!~"/actuator.*"}[5m]))
+              / sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m]))
+              > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.application }} : plus de 5 % d'erreurs serveur"
+            description: "{{ $value | humanizePercentage }} des requêtes de {{ $labels.application }} finissent en erreur 5xx."
+
+        - alert: CollectorReponsesLentes
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le, application) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[5m])))
+              > 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.application }} : réponses lentes"
+            description: "5 % des requêtes de {{ $labels.application }} prennent plus de {{ $value | humanizeDuration }}."
+
+        - alert: CollectorMemoireJvmSaturee
+          expr: |
+            sum by (application, pod) (jvm_memory_used_bytes{area="heap"})
+              / sum by (application, pod) (jvm_memory_max_bytes{area="heap"} > 0)
+              > 0.9
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} : mémoire JVM presque pleine"
+            description: "Le tas Java de {{ $labels.pod }} est utilisé à {{ $value | humanizePercentage }}."
