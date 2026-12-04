@@ -150,6 +150,8 @@ npx ng test --watch=false     # tests unitaires (Vitest)
 
 Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneur (`docker compose stop gateway`, `clients` ou `catalogue`), puis `./mvnw spring-boot:run` dans son dossier. En local, la gateway route vers `http://localhost:8081` (clients) et `http://localhost:8082` (catalogue) : lancer alors aussi ces services en local.
 
+Kafka (communication par événements entre services) est joignable depuis ce PC sur `localhost:9094`, et par les conteneurs sur `kafka:9092`. Ses topics sont déclarés dans `docker/kafka/topics.sh`.
+
 Pour le front avec rechargement à chaud : `docker compose stop frontend`, puis `npm start` dans `frontend` (http://localhost:4200).
 
 ## Déploiement Kubernetes (Minikube)

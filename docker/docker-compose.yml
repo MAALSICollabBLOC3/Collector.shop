@@ -28,6 +28,48 @@ services:
       retries: 10
     networks: [collector]
 
+  # Kafka : communication des services par événements. Même version que dans le
+  # cluster (k8s/kafka/kafka.yaml), mode KRaft, un seul nœud (contrôleur et broker).
+  kafka:
+    image: apache/kafka:4.3.2
+    container_name: collector-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # INTERNE : les conteneurs (kafka:9092) ; LOCAL : un service lancé sur ce PC
+      # pendant le développement (localhost:9094)
+      KAFKA_LISTENERS: INTERNE://:9092,CONTROLLER://:9093,LOCAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNE://kafka:9092,LOCAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNE:PLAINTEXT,CONTROLLER:PLAINTEXT,LOCAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNE
+      # Un seul broker : pas de réplication possible
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Les topics sont déclarés (kafka/topics.sh), jamais créés à la volée
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+      - ./kafka/topics.sh:/opt/collector/topics.sh:ro
+    # Publié sur 127.0.0.1 uniquement, comme PostgreSQL
+    ports:
+      - "127.0.0.1:9094:9094"
+    # « healthy » = Kafka répond ET les topics existent (créés par le script s'il le faut).
+    # Pas de conteneur éphémère pour les créer : « docker compose up --wait » (CI)
+    # échoue dès qu'un conteneur s'arrête, même normalement.
+    healthcheck:
+      test: ["CMD", "/opt/collector/topics.sh"]
+      interval: 10s
+      timeout: 15s
+      start_period: 20s
+      retries: 10
+    networks: [collector]
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
     container_name: collector-keycloak
@@ -140,6 +182,7 @@ services:
 
 volumes:
   postgres-data:
+  kafka-data:
 
 networks:
   collector:
