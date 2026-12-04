@@ -1,0 +1,75 @@
+# =============================================================================
+#  Loki : stockage et recherche des logs (chart grafana/loki)
+# =============================================================================
+#  Mode SingleBinary : un seul pod qui assure toutes les fonctions (réception,
+#  stockage, requêtes, compaction). Adapté à minikube et au développement.
+#  Les logs lui sont envoyés par Alloy (voir values-alloy.yaml) et se
+#  consultent dans Grafana (Explore > datasource "Loki").
+#
+#  Adresse dans le cluster : http://loki.monitoring.svc.cluster.local:3100
+# =============================================================================
+
+deploymentMode: SingleBinary
+
+loki:
+  # Pas de multi-tenant : pas besoin d'en-tête X-Scope-OrgID pour pousser
+  # ou lire les logs.
+  auth_enabled: false
+
+  commonConfig:
+    # Un seul réplica, donc pas de réplication des données.
+    replication_factor: 1
+
+  # Les chunks et l'index sont stockés sur le PVC du pod, sans S3 ni MinIO.
+  storage:
+    type: filesystem
+
+  # Format de stockage de l'index : TSDB (schéma v13), recommandé par Loki.
+  # Ne pas modifier une entrée existante. Pour changer de schéma, en ajouter
+  # une nouvelle avec une date "from" future.
+  schemaConfig:
+    configs:
+      - from: "2024-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+
+  # Rétention : les logs de plus de 7 jours sont supprimés, comme les
+  # métriques de Prometheus (prometheusSpec.retention).
+  limits_config:
+    retention_period: 7d
+
+  # Le compactor est le composant qui applique réellement la rétention.
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 5Gi
+
+# Composants des modes SimpleScalable et Distributed : inutiles en SingleBinary.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# Caches memcached, gateway nginx, canary et tests du chart : ils alourdissent
+# le déploiement sans intérêt pour un environnement de dev.
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+gateway:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false

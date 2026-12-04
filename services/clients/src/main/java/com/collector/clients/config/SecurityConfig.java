@@ -29,6 +29,8 @@ public class SecurityConfig {
                 // Pas de CORS ici : le navigateur ne parle qu'à la gateway, qui le gère.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // Métriques lues par Prometheus (le service n'est pas exposé hors du cluster)
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         .requestMatchers("/clients/me/**").hasRole("ACHETEUR")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
