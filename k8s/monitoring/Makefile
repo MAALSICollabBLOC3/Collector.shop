@@ -79,7 +79,7 @@ HEADLAMP_TOKEN_DURATION ?= 8h
 # versions avec `helm search repo <chart> --versions`, modifier la ligne,
 # tester sur minikube, commiter.
 # Essai ponctuel : ./scripts/deploy-monitoring.sh deploy LOKI_VERSION=x.y.z (vide = dernière version).
-PROM_VERSION     ?= 94.4.2
+PROM_VERSION     ?= 94.4.0
 LOKI_VERSION     ?= 7.7.0
 ALLOY_VERSION    ?= 1.16.0
 HEADLAMP_VERSION ?= 0.46.0

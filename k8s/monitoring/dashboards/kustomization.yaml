@@ -7,7 +7,7 @@
 #  automatiquement, sans redémarrer Grafana. L'annotation grafana_folder
 #  range les dashboards dans le dossier « Collector.shop ».
 #
-#  Application :  make -C k8s/monitoring dashboards
+#  Application :  ./scripts/deploy-monitoring.sh dashboards
 #                 (ou : kubectl apply --server-side -k k8s/monitoring/dashboards)
 #
 #  Modifier un dashboard :

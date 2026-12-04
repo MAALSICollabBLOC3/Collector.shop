@@ -12,7 +12,7 @@
 #  grâce à serviceMonitorSelectorNilUsesHelmValues: false dans
 #  values-kube-prometheus-stack.yaml.
 #
-#  Application :  make -C k8s/monitoring servicemonitors
+#  Application :  ./scripts/deploy-monitoring.sh servicemonitors
 #  Vérification : Prometheus > Status > Targets (les cibles serviceMonitor/...)
 #
 #  ---------------------------------------------------------------------------
