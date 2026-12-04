@@ -42,15 +42,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # verify : compilation + tests + rapport JaCoCo ;
-      # copy-dependencies : librairies dont Sonar a besoin pour analyser le Java
-      - name: Services Java - tests, couverture et dépendances
+      # verify : compilation + tests + rapport JaCoCo. Les librairies téléchargées
+      # restent dans le cache Maven local, où Sonar les lit (pas de téléchargement en plus :
+      # Maven Central limite les rafales de requêtes, erreur 429).
+      - name: Services Java - tests et couverture
         run: |
           for service in services/clients gateway; do
             echo "::group::${service}"
-            (cd "$service" && ./mvnw -B verify dependency:copy-dependencies -DincludeScope=compile)
+            (cd "$service" && ./mvnw -B verify)
             echo "::endgroup::"
           done
+          echo "CACHE_MAVEN=$HOME/.m2/repository" >> "$GITHUB_ENV"
 
       - name: Front - tests et couverture
         working-directory: frontend
@@ -69,3 +71,4 @@ jobs:
           args: >
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
+            -Dsonar.java.libraries=${{ env.CACHE_MAVEN }}/**/*.jar
