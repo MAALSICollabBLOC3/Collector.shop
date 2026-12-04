@@ -28,7 +28,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Pas de CORS ici : le navigateur ne parle qu'à la gateway, qui le gère.
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // Santé et métriques : servies uniquement sur le port technique (management.server.port)
+                        .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
                         .requestMatchers("/clients/me/**").hasRole("ACHETEUR")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2

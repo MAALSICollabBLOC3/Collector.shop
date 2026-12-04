@@ -13,3 +13,7 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    # Port technique : métriques lues par Prometheus
+    - name: management
+      port: 9000
+      targetPort: management

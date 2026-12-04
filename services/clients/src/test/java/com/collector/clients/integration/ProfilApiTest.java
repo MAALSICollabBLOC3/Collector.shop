@@ -48,12 +48,6 @@ class ProfilApiTest {
     }
 
     @Test
-    void laSanteDuServiceEstPublique() throws Exception {
-        mockMvc.perform(get("/actuator/health"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
     void premiereVisiteCreeLeProfilAPartirDuToken() throws Exception {
         UUID id = UUID.randomUUID();
 

@@ -46,7 +46,7 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-            - name: management # santé (et métriques plus tard)
+            - name: management # santé et métriques (jamais exposé par l'Ingress)
               containerPort: 9000
           env:
             - name: KC_DB
@@ -82,6 +82,12 @@ spec:
             - name: KC_PROXY_HEADERS
               value: xforwarded
             - name: KC_HEALTH_ENABLED
+              value: "true"
+            # Métriques Prometheus sur le port de management (/metrics), dont les
+            # connexions réussies / échouées
+            - name: KC_METRICS_ENABLED
+              value: "true"
+            - name: KC_EVENT_METRICS_USER_ENABLED
               value: "true"
           volumeMounts:
             - name: realm

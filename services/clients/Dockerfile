@@ -30,12 +30,13 @@ USER collector
 
 COPY --from=build --chown=collector:collector /app/app.jar app.jar
 
-EXPOSE 8081
+# 8081 : API ; 9081 : port technique (santé, métriques)
+EXPOSE 8081 9081
 
 # La JVM s'adapte à la mémoire allouée au conteneur
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=5 \
-  CMD wget -qO- http://localhost:8081/actuator/health/readiness || exit 1
+  CMD wget -qO- http://localhost:9081/actuator/health/readiness || exit 1
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

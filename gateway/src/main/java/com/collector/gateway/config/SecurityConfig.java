@@ -37,7 +37,8 @@ public class SecurityConfig {
                 // "preflight" du navigateur (sans token) seraient rejetées.
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
-                        .pathMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // Santé et métriques : servies uniquement sur le port technique (management.server.port)
+                        .pathMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
                         // Exigence du sujet : le catalogue est consultable sans compte (service à venir)
                         .pathMatchers(HttpMethod.GET, "/api/catalogue/**").permitAll()
                         .pathMatchers("/api/**").authenticated()

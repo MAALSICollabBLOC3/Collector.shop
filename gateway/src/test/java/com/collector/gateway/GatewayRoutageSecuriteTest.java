@@ -58,12 +58,6 @@ class GatewayRoutageSecuriteTest {
     }
 
     @Test
-    void laSanteEstPublique() {
-        client.get().uri("/actuator/health").exchange()
-                .expectStatus().isOk();
-    }
-
-    @Test
     void sansTokenLaGatewayBloqueAvantLeService() {
         client.get().uri("/api/clients/me").exchange()
                 .expectStatus().isUnauthorized();
