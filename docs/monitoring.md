@@ -1,6 +1,6 @@
 # Monitoring et observabilité
 
-> **Statut : en cours.** Une configuration de base kube-prometheus-stack est proposée pour Minikube ; les autres fichiers d’observabilité restent à compléter.
+> **Statut : cible décrite par le PDF.** Les fichiers de configuration d’observabilité existent dans l’arborescence, mais sont actuellement vides.
 
 ## Architecture cible
 
@@ -27,19 +27,7 @@ Les services Spring et la gateway sont prévus avec Actuator et Micrometer. Les 
 | Option de monitoring Docker local | `docker/docker-compose.monitoring.yml` |
 | Métriques métier des services | `services/*/src/main/java/com/projet/*/metrics/` |
 
-Le PDF distingue la stack Kubernetes installée avec Helm de l’environnement Compose local optionnel. Le fichier `values-kube-prometheus-stack.yaml` ne surcharge que les paramètres utiles au projet : secret Grafana, persistance Prometheus/Grafana, rétention Prometheus de sept jours et découverte des ServiceMonitors sans filtre de labels Helm.
-
-Avant l’installation, créer le Secret Grafana attendu par les valeurs :
-
-```sh
-kubectl -n monitoring create secret generic grafana-admin \
-  --from-literal=admin-user=admin \
-  --from-literal=admin-password='<mot-de-passe-à-remplacer>'
-
-helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
-  --namespace monitoring --create-namespace \
-  -f k8s/monitoring/values-kube-prometheus-stack.yaml
-```
+Le PDF distingue la stack Kubernetes installée avec Helm de l’environnement Compose local optionnel.
 
 ## Mise en œuvre restante
 

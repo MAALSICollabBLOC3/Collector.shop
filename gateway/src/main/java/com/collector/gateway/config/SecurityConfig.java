@@ -38,9 +38,6 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
-                        // Métriques lues par Prometheus depuis le cluster. Ne pas exposer à
-                        // Internet : l'Ingress ne doit router que /api/** vers la gateway.
-                        .pathMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // Exigence du sujet : le catalogue est consultable sans compte (service à venir)
                         .pathMatchers(HttpMethod.GET, "/api/catalogue/**").permitAll()
                         .pathMatchers("/api/**").authenticated()
