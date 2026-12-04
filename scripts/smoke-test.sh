@@ -2,7 +2,7 @@
 # =============================================================================
 # Test de bout en bout du MVP Collector.shop (« smoke test »).
 # Vérifie que les composants fonctionnent ENSEMBLE : front, Keycloak, gateway,
-# services clients et catalogue, base de données.
+# services clients et catalogue, base de données, Kafka.
 #
 # Usage : l'application doit être lancée (cd docker && docker compose up -d), puis
 #   ./scripts/smoke-test.sh
@@ -22,6 +22,8 @@ MOT_DE_PASSE_VENDEUR="${MOT_DE_PASSE_VENDEUR:-Vendeur#2026!}"
 # Délai max par appel : large, car juste après le démarrage (et sur les machines
 # de la CI, plus lentes) les premiers appels peuvent prendre plusieurs secondes.
 DELAI="${DELAI:-30}"
+# Temps laissé à un événement pour aller de clients au catalogue via Kafka
+ATTENTE_KAFKA="${ATTENTE_KAFKA:-30}"
 
 ECHECS=0
 ok()     { printf '  \033[32m✔\033[0m %s\n' "$1"; }
@@ -140,6 +142,46 @@ else
     "$(code_http -X POST "${AUTH_V[@]}" -H 'Content-Type: application/json' \
         -d '{"titre":"Air Max","description":"Appelez le 06 12 34 56 78","prixCentimes":1000,"categorie":"baskets","etat":"NEUF"}' \
         "$GATEWAY_URL/api/catalogue/articles")"
+fi
+
+# -----------------------------------------------------------------------------
+titre "5. Événements (clients → Kafka → catalogue)"
+if [ -z "${TOKEN_VENDEUR:-}" ]; then
+  echec "Pas de token vendeur : section ignorée"
+else
+  ARTICLE_ID=$(curl -s --max-time "$DELAI" -X POST "${AUTH_V[@]}" -H 'Content-Type: application/json' \
+    -d "$ANNONCE" "$GATEWAY_URL/api/catalogue/articles" | jq -r '.id // empty')
+  PSEUDO_ORIGINE=$(curl -s --max-time "$DELAI" "${AUTH_V[@]}" "$GATEWAY_URL/api/clients/me" | jq -r '.pseudo // empty')
+  if [ -z "$ARTICLE_ID" ] || [ -z "$PSEUDO_ORIGINE" ]; then
+    echec "Préparation : article du vendeur ou pseudo d'origine introuvable"
+  else
+    ok "Article de test mis en vente (pseudo actuel : $PSEUDO_ORIGINE)"
+    # Pseudo unique à chaque exécution, en lettres (6 chiffres d'affilée sont interdits)
+    PSEUDO_TEST="smoke-$(LC_ALL=C tr -dc 'a-z' </dev/urandom | head -c 8)"
+    verifier "Pseudo changé dans clients" "200" \
+      "$(code_http -X PUT "${AUTH_V[@]}" -H 'Content-Type: application/json' \
+          -d "{\"pseudo\":\"$PSEUDO_TEST\",\"langue\":\"fr\"}" "$GATEWAY_URL/api/clients/me")"
+
+    # Le catalogue ne demande jamais le pseudo à clients : il ne peut le connaître que
+    # par l'événement Kafka. On attend qu'il arrive (outbox toutes les 2 s, puis écoute).
+    AFFICHE=""
+    for _ in $(seq 1 "$ATTENTE_KAFKA"); do
+      AFFICHE=$(curl -s --max-time "$DELAI" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID" \
+        | jq -r '.vendeurPseudo // empty' 2>/dev/null)
+      [ "$AFFICHE" = "$PSEUDO_TEST" ] && break
+      sleep 1
+    done
+    if [ "$AFFICHE" = "$PSEUDO_TEST" ]; then
+      ok "Nouveau pseudo reçu par le catalogue via Kafka"
+    else
+      echec "Nouveau pseudo absent du catalogue après ${ATTENTE_KAFKA} s (Kafka, outbox de clients ou écoute du catalogue en panne ? obtenu : '${AFFICHE}')"
+    fi
+
+    # Remise en état : pseudo d'origine et article retiré
+    code_http -X PUT "${AUTH_V[@]}" -H 'Content-Type: application/json' \
+      -d "{\"pseudo\":\"$PSEUDO_ORIGINE\",\"langue\":\"fr\"}" "$GATEWAY_URL/api/clients/me" >/dev/null
+    code_http -X DELETE "${AUTH_V[@]}" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID" >/dev/null
+  fi
 fi
 
 # -----------------------------------------------------------------------------

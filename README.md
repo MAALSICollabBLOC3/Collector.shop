@@ -48,7 +48,7 @@ Le realm et les bases ne sont créés qu'au premier démarrage. Pour tout réini
 ./scripts/smoke-test.sh       # depuis la racine du dépôt ; nécessite curl et jq
 ```
 
-Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL, catalogue (consultation publique, mise en vente par un vendeur, refus des coordonnées).
+Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL, catalogue (consultation publique, mise en vente par un vendeur, refus des coordonnées), et événements : un pseudo changé dans clients doit apparaître dans le catalogue via Kafka en moins de 30 secondes.
 
 ## Intégration continue (GitHub Actions)
 
