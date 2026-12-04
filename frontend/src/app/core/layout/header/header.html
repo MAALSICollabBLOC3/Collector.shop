@@ -9,7 +9,15 @@
         <a routerLink="/" routerLinkActive="actif" [routerLinkActiveOptions]="{ exact: true }"
            ariaCurrentWhenActive="page">Accueil</a>
       </li>
+      <li>
+        <a routerLink="/catalogue" routerLinkActive="actif" ariaCurrentWhenActive="page">Catalogue</a>
+      </li>
       @if (session.connecte()) {
+        @if (estVendeur()) {
+          <li>
+            <a routerLink="/vendre" routerLinkActive="actif" ariaCurrentWhenActive="page">Vendre</a>
+          </li>
+        }
         <li>
           <a routerLink="/profil" routerLinkActive="actif" ariaCurrentWhenActive="page">Mon profil</a>
         </li>

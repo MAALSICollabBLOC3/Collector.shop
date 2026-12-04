@@ -40,6 +40,9 @@ class GatewayRoutageSecuriteTest {
     static void adresseDuFauxService(DynamicPropertyRegistry registry) {
         registry.add("collector.services.clients",
                 () -> "http://localhost:" + FAUX_SERVICE_CLIENTS.getAddress().getPort());
+        // Le même faux service joue aussi le rôle du catalogue
+        registry.add("collector.services.catalogue",
+                () -> "http://localhost:" + FAUX_SERVICE_CLIENTS.getAddress().getPort());
     }
 
     @BeforeEach
@@ -78,6 +81,21 @@ class GatewayRoutageSecuriteTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.cheminRecu").isEqualTo("/clients/me");
+    }
+
+    @Test
+    void leCatalogueEstConsultableSansCompte() {
+        // Exigence du sujet : consultation du catalogue sans être connecté
+        client.get().uri("/api/catalogue/articles").exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.cheminRecu").isEqualTo("/catalogue/articles");
+    }
+
+    @Test
+    void vendreSurLeCatalogueExigeUnToken() {
+        client.post().uri("/api/catalogue/articles").exchange()
+                .expectStatus().isUnauthorized();
     }
 
     @Test

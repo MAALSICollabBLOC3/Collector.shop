@@ -1,0 +1,108 @@
+<h1>Vendre un article</h1>
+
+@if (store.chargement() && !store.profil()) {
+  <p role="status">Chargement…</p>
+}
+
+@if (store.profil(); as profil) {
+  @if (!profil.estVendeur) {
+    <p class="alerte erreur" role="alert">
+      Votre compte n'a pas encore le statut de vendeur particulier. Contactez l'équipe Collector.shop
+      pour l'obtenir.
+    </p>
+  } @else {
+    <section class="carte" aria-labelledby="titre-annonce">
+      <h2 id="titre-annonce">Nouvelle annonce</h2>
+
+      <form [formGroup]="formulaire" (ngSubmit)="mettreEnVente()" novalidate>
+        <div class="champ">
+          <label for="titre">Titre <span aria-hidden="true">*</span></label>
+          <input id="titre" type="text" formControlName="titre" maxlength="100" required
+                 [attr.aria-invalid]="champInvalide('titre') || null" />
+          @if (champInvalide('titre')) {
+            <p class="message-erreur">3 à 100 caractères.</p>
+          }
+        </div>
+
+        <div class="champ">
+          <label for="description">Description <span aria-hidden="true">*</span></label>
+          <textarea id="description" formControlName="description" rows="5" maxlength="2000" required
+                    aria-describedby="description-aide"
+                    [attr.aria-invalid]="champInvalide('description') || null"></textarea>
+          <p id="description-aide" class="aide">
+            10 à 2000 caractères. Pas de coordonnées (email, téléphone, lien) : les échanges et le
+            paiement passent par Collector.shop, qui protège acheteur et vendeur.
+          </p>
+          @if (champInvalide('description')) {
+            <p class="message-erreur">10 à 2000 caractères.</p>
+          }
+        </div>
+
+        <div class="ligne">
+          <div class="champ">
+            <label for="prix">Prix en euros <span aria-hidden="true">*</span></label>
+            <input id="prix" type="text" inputmode="decimal" formControlName="prix" placeholder="49,90" required
+                   [attr.aria-invalid]="prixInvalide() || null" />
+            @if (prixInvalide()) {
+              <p class="message-erreur">Prix invalide (ex. 49,90).</p>
+            }
+          </div>
+
+          <div class="champ">
+            <label for="categorie-annonce">Catégorie <span aria-hidden="true">*</span></label>
+            <select id="categorie-annonce" formControlName="categorie" required
+                    [attr.aria-invalid]="champInvalide('categorie') || null">
+              <option value="" disabled>Choisir…</option>
+              @for (c of categories(); track c.code) {
+                <option [value]="c.code">{{ c.libelle }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="champ">
+            <label for="etat">État <span aria-hidden="true">*</span></label>
+            <select id="etat" formControlName="etat" required [attr.aria-invalid]="champInvalide('etat') || null">
+              <option value="" disabled>Choisir…</option>
+              @for (e of etats; track e.code) {
+                <option [value]="e.code">{{ e.libelle }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="bouton" [disabled]="envoiEnCours()">Mettre en vente</button>
+
+        <div aria-live="polite" class="etat">
+          @if (etat(); as e) {
+            <p [class]="'alerte ' + e.type">{{ e.message }}</p>
+          }
+        </div>
+      </form>
+    </section>
+
+    <section class="carte" aria-labelledby="titre-mes-articles">
+      <h2 id="titre-mes-articles">Mes articles</h2>
+      @if (mesArticles().length === 0) {
+        <p>Vous n'avez encore mis aucun article en vente.</p>
+      } @else {
+        <ul class="mes-articles">
+          @for (article of mesArticles(); track article.id) {
+            <li>
+              <div>
+                <strong>{{ article.titre }}</strong> · {{ formaterPrix(article.prixCentimes) }}
+                <span class="meta">{{ article.categorieLibelle }} · {{ libelleEtat(article.etat) }}</span>
+              </div>
+              @if (article.statut === 'EN_VENTE') {
+                <button type="button" class="bouton secondaire" (click)="retirer(article)">
+                  Retirer<span class="visuellement-cache"> « {{ article.titre }} »</span>
+                </button>
+              } @else {
+                <span class="statut-retire">Retiré</span>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+}

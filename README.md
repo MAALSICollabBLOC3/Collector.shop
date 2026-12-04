@@ -30,7 +30,7 @@ Prérequis : Docker (avec Docker Compose v2).
 | **API (gateway)** | http://localhost:8080/api/... : seule porte d'entrée de l'API |
 | Console Keycloak | http://localhost:8180 (identifiants : `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` du `.env`) |
 
-Les services métier (`clients`, …) ne publient aucun port : ils ne sont joignables que via la gateway.
+Les services métier (`clients`, `catalogue`) ne publient aucun port : ils ne sont joignables que via la gateway.
 
 Comptes de test du realm `collector` (développement uniquement) :
 
@@ -42,27 +42,36 @@ Comptes de test du realm `collector` (développement uniquement) :
 
 Le realm et les bases ne sont créés qu'au premier démarrage. Pour tout réinitialiser : `docker compose down -v`.
 
+> **Mise à jour depuis une version sans catalogue** : ajouter `CATALOGUE_DB_PASSWORD` dans `docker/.env` (voir `.env.example`), puis soit tout réinitialiser (`docker compose down -v`), soit créer la base à la main sans rien perdre :
+>
+> ```bash
+> docker exec collector-postgres psql -U postgres \
+>   -c "CREATE USER catalogue WITH PASSWORD '<valeur de CATALOGUE_DB_PASSWORD>'" \
+>   -c "CREATE DATABASE catalogue OWNER catalogue" \
+>   -c "REVOKE CONNECT ON DATABASE catalogue FROM PUBLIC"
+> ```
+
 **Vérifier que tout le MVP fonctionne** (une fois les conteneurs « healthy ») :
 
 ```bash
 ./scripts/smoke-test.sh       # depuis la racine du dépôt ; nécessite curl et jq
 ```
 
-Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL.
+Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL, catalogue (consultation publique, mise en vente par un vendeur, refus des coordonnées).
 
 ## Intégration continue (GitHub Actions)
 
 Un seul workflow est déclenché par les pull requests vers `dev` ou `main` : **Pipeline** (`.github/workflows/pipeline.yml`). Chaque pull request exécute **toute** la CI, en appelant les autres workflows (réutilisables) **dans l'ordre** :
 
 ```
-① CI clients · CI gateway · CI frontend · Sécurité · Sonar ─► ② Images
+① CI clients · CI catalogue · CI gateway · CI frontend · Sécurité · Sonar ─► ② Images
    (en parallèle)                                                 (build, scan, bout en bout,
                                                                    publication ghcr.io si PR vers main)
 ```
 
 | Workflow | Contenu |
 | --- | --- |
-| CI clients / CI gateway / CI frontend | Build et tests du composant |
+| CI clients / CI catalogue / CI gateway / CI frontend | Build et tests du composant |
 | Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) ; aussi chaque lundi |
 | Qualité (Sonar) | Analyse SonarQube Cloud de tout le dépôt (bugs, maintenabilité, duplication, couverture des tests) ; Quality Gate bloquante. Tableau de bord : [sonarcloud.io](https://sonarcloud.io/project/overview?id=MAALSICollabBLOC3_Collector.shop) |
 | Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement pour une pull request vers `main`) |
@@ -102,6 +111,28 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/clients/me
 | PUT | `/api/clients/me` | ACHETEUR | Modifier pseudo, prénom, nom, langue |
 | PUT | `/api/clients/me/interets` | ACHETEUR | Remplacer la liste des centres d'intérêt |
 
+### Service `catalogue` (articles en vente)
+
+```bash
+cd services/catalogue && ./mvnw test
+```
+
+| Méthode | Chemin (via la gateway) | Rôle requis | Description |
+| --- | --- | --- | --- |
+| GET | `/api/catalogue/categories` | aucun | Les 10 catégories (mêmes codes que les centres d'intérêt du profil) |
+| GET | `/api/catalogue/articles?categorie=&page=&taille=` | aucun | Articles en vente, du plus récent au plus ancien (50 par page au maximum) |
+| GET | `/api/catalogue/articles/{id}` | aucun | Détail d'un article en vente |
+| GET | `/api/catalogue/mes-articles` | VENDEUR | Articles de la personne connectée |
+| POST | `/api/catalogue/articles` | VENDEUR | Mettre un article en vente (201) |
+| PUT | `/api/catalogue/articles/{id}` | VENDEUR (propriétaire) | Modifier son article |
+| DELETE | `/api/catalogue/articles/{id}` | VENDEUR (propriétaire) | Retirer son article de la vente (204) |
+
+- Prix en centimes (entier), de 0,01 € à 100 000 €.
+- Le titre et la description refusent les coordonnées (email, téléphone, lien) : les échanges doivent passer par la plateforme.
+- L'identifiant du vendeur n'est jamais renvoyé par l'API publique.
+
+Côté front : page **Catalogue** (publique, filtre par catégorie) et page **Vendre** (connexion requise, rôle VENDEUR).
+
 ### Gateway
 
 Point d'entrée unique (Spring Cloud Gateway) : routage `/api/<service>/**` vers le service, vérification du JWT, CORS (origine autorisée : `http://localhost:4200`).
@@ -126,7 +157,7 @@ npx ng test --watch=false     # tests unitaires (Vitest)
 
 ### Développement hors Docker
 
-Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneur (`docker compose stop gateway` ou `clients`), puis `./mvnw spring-boot:run` dans son dossier. En local, la gateway route vers `http://localhost:8081` : lancer alors aussi `clients` en local.
+Pour lancer un composant Java sur sa machine (débogage) : arrêter son conteneur (`docker compose stop gateway`, `clients` ou `catalogue`), puis `./mvnw spring-boot:run` dans son dossier. En local, la gateway route vers `http://localhost:8081` (clients) et `http://localhost:8082` (catalogue) : lancer alors aussi ces services en local.
 
 Pour le front avec rechargement à chaud : `docker compose stop frontend`, puis `npm start` dans `frontend` (http://localhost:4200).
 
