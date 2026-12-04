@@ -4,7 +4,7 @@
 #  Ressource PrometheusRule : le Prometheus Operator charge ces règles dans
 #  Prometheus. Les alertes déclenchées partent vers Alertmanager.
 #
-#  Application :  make -C k8s/monitoring rules
+#  Application :  ./scripts/deploy-monitoring.sh rules
 #  Consultation : Prometheus > Alerts   (make prometheus)
 #                 Alertmanager          (make alertmanager)
 #
