@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# Adresses vues par le NAVIGATEUR, injectées au démarrage de nginx dans /config.json
+# et dans la Content-Security-Policy (mêmes variables que Docker Compose).
+# Généré par Kustomize : le nom du ConfigMap contient une empreinte de son contenu,
+# donc toute modification redémarre automatiquement les pods.
+configMapGenerator:
+  - name: frontend-config
+    literals:
+      - API_URL=https://api.collector.local/api
+      - API_ORIGIN=https://api.collector.local
+      - OIDC_AUTHORITY=https://auth.collector.local/realms/collector
+      - AUTH_ORIGIN=https://auth.collector.local
+      - OIDC_CLIENT_ID=collector-frontend

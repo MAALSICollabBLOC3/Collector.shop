@@ -1,0 +1,25 @@
+# Accès depuis le navigateur : https://collector.local
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/component: frontend
+spec:
+  ingressClassName: nginx
+  # HTTPS (certificat créé par scripts/k8s-secrets.sh) ; HTTP est redirigé vers HTTPS
+  tls:
+    - hosts: [collector.local]
+      secretName: collector-tls
+  rules:
+    - host: collector.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http

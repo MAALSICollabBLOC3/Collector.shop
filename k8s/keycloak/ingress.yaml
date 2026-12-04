@@ -1,4 +1,4 @@
-# Accès depuis le navigateur : http://auth.collector.local
+# Accès depuis le navigateur : https://auth.collector.local
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -11,6 +11,10 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-buffer-size: "128k"
 spec:
   ingressClassName: nginx
+  # HTTPS (certificat créé par scripts/k8s-secrets.sh) ; HTTP est redirigé vers HTTPS
+  tls:
+    - hosts: [auth.collector.local]
+      secretName: collector-tls
   rules:
     - host: auth.collector.local
       http:

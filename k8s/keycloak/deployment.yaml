@@ -70,13 +70,13 @@ spec:
                 secretKeyRef:
                   name: keycloak-admin
                   key: password
-            # Adresse publique : l'« issuer » des JWT sera http://auth.collector.local/realms/collector
+            # Adresse publique : l'« issuer » des JWT sera https://auth.collector.local/realms/collector
             - name: KC_HOSTNAME
-              value: http://auth.collector.local
+              value: https://auth.collector.local
             # Les services du cluster joignent Keycloak en interne (http://keycloak:8080)
             - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
               value: "true"
-            # HTTP derrière l'Ingress (HTTPS à ajouter avec un certificat, voir README k8s)
+            # HTTPS terminé par l'Ingress (certificat collector-tls) ; HTTP entre l'Ingress et Keycloak
             - name: KC_HTTP_ENABLED
               value: "true"
             - name: KC_PROXY_HEADERS

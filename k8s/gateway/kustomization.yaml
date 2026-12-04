@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# Configuration de la gateway pour le cluster (variables lues par Spring Boot).
+# Généré par Kustomize : le nom du ConfigMap contient une empreinte de son contenu,
+# donc toute modification redémarre automatiquement les pods.
+configMapGenerator:
+  - name: gateway-config
+    literals:
+      # Profil « docker » : services « clients:8081 » et « keycloak:8080 », noms
+      # identiques dans le cluster
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=https://auth.collector.local/realms/collector
+      # Seul site autorisé à appeler l'API depuis un navigateur
+      - COLLECTOR_CORS_ALLOWED_ORIGINS=https://collector.local

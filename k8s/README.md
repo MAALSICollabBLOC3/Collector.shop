@@ -8,7 +8,12 @@ Décision : [ADR 003](../docs/decisions/003-minikube.md). L'application tourne d
 | --- | --- | --- |
 | `namespace.yaml` | Espace de noms `collector` (Pod Security « restricted ») | |
 | `postgres/` | PostgreSQL 16 : une base par composant, volume persistant de 2 Go | interne : `postgres:5432` |
-| `keycloak/` | Keycloak 26.4 en mode production, realm « prod » | http://auth.collector.local |
+| `keycloak/` | Keycloak 26.4 en mode production, realm « prod » | https://auth.collector.local |
+| `clients/` | Service clients (profils), 2 exemplaires | interne : `clients:8081` (pas d'Ingress) |
+| `gateway/` | Gateway, 2 exemplaires | https://api.collector.local/api (seul `/api` est publié) |
+| `frontend/` | Application web Angular (nginx), 2 exemplaires | https://collector.local |
+
+Les services utilisent **les mêmes images** que Docker Compose, publiées par la CI sur ghcr.io : seules les adresses changent, par variables d'environnement (un `ConfigMap` par service). La version déployée est fixée à un seul endroit, la section `images` de [kustomization.yaml](kustomization.yaml) (tag = début du commit, jamais `latest`). Pour mettre à jour : changer ce tag puis `kubectl apply -k k8s/`.
 
 Le realm « prod » (`keycloak/realm-collector.json`) est une copie de `keycloak/realm-export.json` **sans les comptes de test ni le client `collector-dev-cli`**, avec les adresses `collector.local`. Si le realm de développement change, régénérer la copie :
 
@@ -16,13 +21,13 @@ Le realm « prod » (`keycloak/realm-collector.json`) est une copie de `keycloak
 jq --indent 2 'del(.users)
   | .clients |= map(select(.clientId != "collector-dev-cli"))
   | .clients |= map(if .clientId == "collector-frontend" then
-        .redirectUris = ["http://collector.local/*"] | .webOrigins = ["http://collector.local"]
-      | .rootUrl = "http://collector.local"
-      | .attributes["post.logout.redirect.uris"] = "http://collector.local/*"
+        .redirectUris = ["https://collector.local/*"] | .webOrigins = ["https://collector.local"]
+      | .rootUrl = "https://collector.local"
+      | .attributes["post.logout.redirect.uris"] = "https://collector.local/*"
     else . end)' keycloak/realm-export.json > k8s/keycloak/realm-collector.json
 ```
 
-Les secrets (mots de passe) ne sont **jamais** dans le dépôt : `scripts/k8s-secrets.sh` les génère aléatoirement, directement dans le cluster.
+Les secrets (mots de passe, certificat HTTPS) ne sont **jamais** dans le dépôt : `scripts/k8s-secrets.sh` les génère directement dans le cluster.
 
 ## Prérequis
 
@@ -33,6 +38,7 @@ Les secrets (mots de passe) ne sont **jamais** dans le dépôt : `scripts/k8s-se
 | kubectl | 1.37 | idem | idem |
 | helm | 4.3 | idem (utile à partir du monitoring) | idem |
 | openssl, jq, curl | | paquets de la distribution | idem, dans Ubuntu (WSL2) |
+| mkcert | 1.4 | `sudo apt install mkcert libnss3-tools` | voir « HTTPS » ci-dessous |
 
 Ressources : le cluster utilise 6 CPU et 14 Go de mémoire, prévoir un PC de 16 Go minimum.
 
@@ -44,6 +50,16 @@ memory=16GB
 processors=6
 ```
 
+## HTTPS (obligatoire)
+
+Toute l'application est servie en HTTPS : les navigateurs n'autorisent la connexion (calcul PKCE avec `crypto.subtle`) que dans un contexte sécurisé, et les tokens et mots de passe circulent chiffrés. Le certificat est signé par une autorité de certification **locale** créée par [mkcert](https://github.com/FiloSottile/mkcert), à faire reconnaître par le navigateur **une seule fois** :
+
+| Linux | Windows |
+| --- | --- |
+| `sudo apt install mkcert libnss3-tools` puis `mkcert -install`, et redémarrer le navigateur | Dans **PowerShell** : `winget install FiloSottile.mkcert` puis `mkcert -install` (le navigateur tourne sous Windows). Dans **Ubuntu (WSL2)** : installer aussi mkcert (`sudo apt install mkcert`) et utiliser la même autorité : `export CAROOT="$(wslpath "$(powershell.exe -NoProfile -Command '$env:LOCALAPPDATA' \| tr -d '\r')")/mkcert"` avant `./scripts/k8s-secrets.sh` |
+
+En vraie production, mkcert serait remplacé par cert-manager et un certificat Let's Encrypt.
+
 ## Démarrage
 
 ```bash
@@ -51,13 +67,13 @@ processors=6
 minikube start --driver=docker --cpus=6 --memory=14g \
   --kubernetes-version=v1.37.0 --addons=ingress,metrics-server
 
-# 2. Créer les secrets (une seule fois ; un secret existant est conservé)
+# 2. Créer les secrets et le certificat HTTPS (une seule fois ; un secret existant est conservé)
 ./scripts/k8s-secrets.sh
 
 # 3. Déployer (à relancer après chaque modification des manifestes)
 kubectl apply -k k8s/
 
-# 4. Suivre le démarrage (Keycloak met environ 1 minute)
+# 4. Suivre le démarrage (Keycloak et les services Java mettent environ 1 minute)
 kubectl get pods -n collector -w
 ```
 
@@ -71,9 +87,11 @@ Le navigateur doit savoir que `*.collector.local` désigne le cluster.
 | Ligne à ajouter | `192.168.49.2 collector.local api.collector.local auth.collector.local` (adresse donnée par `minikube ip`) | `127.0.0.1 collector.local api.collector.local auth.collector.local` |
 | En plus | rien | laisser tourner `minikube tunnel` dans un terminal Ubuntu (WSL2) |
 
+Application : https://collector.local. Le realm « prod » n'a aucun compte : en créer un avec **« S'inscrire »** sur la page de connexion (rôle ACHETEUR attribué automatiquement).
+
 ### Console Keycloak
 
-http://auth.collector.local, utilisateur `admin`. Mot de passe :
+https://auth.collector.local, utilisateur `admin`. Mot de passe :
 
 ```bash
 kubectl get secret keycloak-admin -n collector -o jsonpath='{.data.password}' | base64 -d; echo
@@ -90,6 +108,6 @@ minikube stop / minikube start               # arrêter / relancer le cluster (d
 
 ## Limites connues (à traiter avant une vraie production)
 
-- HTTP uniquement : il faudrait un certificat TLS sur l'Ingress (cert-manager) et une adresse Keycloak en `https://`.
+- Certificat mkcert, reconnu seulement par les PC où `mkcert -install` a été lancé : cert-manager et Let's Encrypt en production.
 - La console d'administration Keycloak est joignable via l'Ingress : à restreindre (`/admin`) en production.
 - Une seule instance de PostgreSQL et de Keycloak (pas de haute disponibilité).

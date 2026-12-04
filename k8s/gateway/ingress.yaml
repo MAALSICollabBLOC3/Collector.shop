@@ -1,0 +1,26 @@
+# Accès depuis le navigateur : https://api.collector.local/api/...
+# Seul le chemin /api est publié : /actuator (santé, métriques) reste interne au cluster.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+  labels:
+    app.kubernetes.io/name: gateway
+    app.kubernetes.io/component: gateway
+spec:
+  ingressClassName: nginx
+  # HTTPS (certificat créé par scripts/k8s-secrets.sh) ; HTTP est redirigé vers HTTPS
+  tls:
+    - hosts: [api.collector.local]
+      secretName: collector-tls
+  rules:
+    - host: api.collector.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  name: http

@@ -1,0 +1,15 @@
+# Adresse interne : clients:8081 (joignable uniquement par la gateway, aucun Ingress)
+apiVersion: v1
+kind: Service
+metadata:
+  name: clients
+  labels:
+    app.kubernetes.io/name: clients
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app.kubernetes.io/name: clients
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http

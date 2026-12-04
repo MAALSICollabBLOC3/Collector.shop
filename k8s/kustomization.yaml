@@ -18,3 +18,16 @@ resources:
   - namespace.yaml
   - postgres
   - keycloak
+  - clients
+  - gateway
+  - frontend
+
+# Version des images de l'application : UN SEUL endroit à modifier pour mettre à jour.
+# Tag = début du commit publié par la CI (jamais « latest » : on sait ce qui tourne).
+images:
+  - name: ghcr.io/maalsicollabbloc3/collector-clients
+    newTag: 7bbbe88
+  - name: ghcr.io/maalsicollabbloc3/collector-gateway
+    newTag: 7bbbe88
+  - name: ghcr.io/maalsicollabbloc3/collector-frontend
+    newTag: 7bbbe88
