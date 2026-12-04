@@ -28,11 +28,22 @@ class SansCoordonneesValidatorTest {
             "Appelez le 06 12 34 56 78",
             "tel 0612345678",
             "WhatsApp +33612345678",
+            "mon numéro : 06.12.34.56.78",
+            "mon numéro : 06-12-34-56-78",
             "plus de photos sur https://exemple.com/annonce",
             "voir www.exemple.com"
     })
     void unTexteAvecDesCoordonneesEstRefuse(String texte) {
         assertThat(validateur.isValid(texte, null)).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void unTexteTresLongEstAnalyseRapidement() {
+        // Protection contre le déni de service par expression régulière (ReDoS) :
+        // un texte piégé de 200 000 caractères doit être analysé en moins d'une seconde.
+        String piege = "a.".repeat(50_000) + "1 ".repeat(50_000);
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+                () -> validateur.isValid(piege, null));
     }
 
     @org.junit.jupiter.api.Test
