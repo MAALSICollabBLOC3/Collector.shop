@@ -22,7 +22,27 @@ make -C k8s/monitoring prometheus    # http://localhost:9090
 make -C k8s/monitoring alertmanager  # http://localhost:9093
 ```
 
+Sans `make`, le script [scripts/deploy-monitoring.sh](./scripts/deploy-monitoring.sh) fait le même déploiement. Ajoutez `--headlamp` pour installer aussi Headlamp, ou `--dry-run` pour simuler sans rien modifier :
+
+```bash
+GRAFANA_ADMIN_PASSWORD='mot-de-passe' ./scripts/deploy-monitoring.sh [--headlamp] [--dry-run]
+```
+
+Les versions des charts Helm sont figées dans [k8s/monitoring/versions.conf](./k8s/monitoring/versions.conf).
+
 Pour voir toutes les cibles (statut, identifiants, désinstallation…), lancez `make -C k8s/monitoring help`. Le détail de la stack est décrit dans [docs/monitoring.md](./docs/monitoring.md).
+
+### Cartographie du cluster (Headlamp)
+
+[Headlamp](https://headlamp.dev/) affiche la cartographie dynamique des instances du cluster dans sa vue **Map** : nœuds, Deployments, Pods, Services et leurs liens. Le graphe se met à jour en direct.
+
+```bash
+make -C k8s/monitoring install-headlamp   # installation (à part de make deploy)
+make -C k8s/monitoring headlamp-token     # jeton de connexion
+make -C k8s/monitoring headlamp           # http://localhost:4466
+```
+
+Le jeton donne les droits `cluster-admin`. Il est réservé au minikube local. Le détail se trouve dans [docs/monitoring.md](./docs/monitoring.md#cartographie-du-cluster-headlamp).
 
 ## Démarrage local
 
