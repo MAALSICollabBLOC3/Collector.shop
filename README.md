@@ -63,20 +63,27 @@ Le script teste les composants ensemble : disponibilité, refus sans token, CORS
 
 ## Intégration continue (GitHub Actions)
 
-Un seul workflow est déclenché par les pull requests et les fusions vers `dev` ou `main` : **Pipeline** (`.github/workflows/pipeline.yml`). Il appelle les autres workflows (réutilisables) **dans l'ordre** :
+Un seul workflow est déclenché par les pull requests vers `dev` ou `main` : **Pipeline** (`.github/workflows/pipeline.yml`). Chaque pull request exécute **toute** la CI, en appelant les autres workflows (réutilisables) **dans l'ordre** :
 
 ```
-① Détection des changements ─► ② CI clients · CI gateway · CI frontend · Sécurité · Sonar ─► ③ Images
-   (composants modifiés)          (en parallèle ; seuls les composants modifiés)        (build, scan, bout en bout,
-                                                                                          publication ghcr.io sur main)
+① CI clients · CI gateway · CI frontend · Sécurité · Sonar ─► ② Images
+   (en parallèle)                                                 (build, scan, bout en bout,
+                                                                   publication ghcr.io si PR vers main)
 ```
 
 | Workflow | Contenu |
 | --- | --- |
-| CI clients / CI gateway / CI frontend | Build et tests du composant (lancé seulement s'il a changé) |
+| CI clients / CI gateway / CI frontend | Build et tests du composant |
 | Sécurité | Secrets (Gitleaks), dépendances (Trivy), analyse du code (CodeQL) ; aussi chaque lundi |
 | Qualité (Sonar) | Analyse SonarQube Cloud de tout le dépôt (bugs, maintenabilité, duplication, couverture des tests) ; Quality Gate bloquante. Tableau de bord : [sonarcloud.io](https://sonarcloud.io/project/overview?id=MAALSICollabBLOC3_Collector.shop) |
-| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement après fusion sur `main`) |
+| Images | Build des images, scan Trivy, test de bout en bout, publication sur `ghcr.io` (uniquement pour une pull request vers `main`) |
+
+| Pull request vers | CI complète | Images construites et testées | Images publiées (`<commit>` et `latest`) |
+| --- | --- | --- | --- |
+| `dev` | oui | oui | non |
+| `main` | oui | oui | **oui** |
+
+Les fusions ne relancent pas la CI : la pull request a déjà tout vérifié.
 
 « Images » ne démarre que si aucun test, contrôle de sécurité ni Quality Gate Sonar n'a échoué : une image n'est jamais publiée sans que tout soit vert. Chaque workflow peut aussi être lancé seul depuis l'onglet Actions (« Run workflow »).
 
