@@ -33,7 +33,7 @@ Le dépôt prévoit des manifestes Kubernetes écrits directement en YAML et une
 5. Installer le monitoring si nécessaire.
 6. Exécuter les tests smoke via l’Ingress.
 
-Les scripts prévus pour automatiser ces étapes sont `scripts/minikube-setup.sh`, `scripts/build-images.sh`, `scripts/load-images.sh`, `scripts/deploy-app.sh`, `scripts/deploy-monitoring.sh` et `scripts/smoke-test-k8s.sh`. Tous sont actuellement des emplacements vides ; aucun déploiement automatisé n'est donc encore disponible.
+Les scripts prévus pour automatiser ces étapes sont `scripts/minikube-setup.sh`, `scripts/build-images.sh`, `scripts/load-images.sh`, `scripts/deploy-app.sh`, `scripts/deploy-monitoring.sh` et `scripts/smoke-test-k8s.sh`. Seul `scripts/deploy-monitoring.sh` est écrit : il déploie la stack de monitoring (voir [monitoring.md](./monitoring.md)). Les autres n’existent pas encore, donc le déploiement de l’application n’est pas encore automatisé.
 
 ## Configuration et secrets
 

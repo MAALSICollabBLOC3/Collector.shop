@@ -50,24 +50,33 @@ GRAFANA_REPO_URL  ?= https://grafana.github.io/helm-charts
 PROM_RELEASE ?= monitoring
 PROM_CHART   ?= $(PROM_REPO_NAME)/kube-prometheus-stack
 PROM_VALUES  ?= $(MONITORING_DIR)values-kube-prometheus-stack.yaml
-PROM_VERSION ?=
 
 # Loki (logs). Le nom de release "loki" donne le service
 # loki.monitoring.svc:3100, utilisé par Alloy et par la datasource Grafana.
 LOKI_RELEASE ?= loki
 LOKI_CHART   ?= $(GRAFANA_REPO_NAME)/loki
 LOKI_VALUES  ?= $(MONITORING_DIR)values-loki.yaml
-LOKI_VERSION ?=
 
 # Alloy (agent de collecte des logs)
 ALLOY_RELEASE ?= alloy
 ALLOY_CHART   ?= $(GRAFANA_REPO_NAME)/alloy
 ALLOY_VALUES  ?= $(MONITORING_DIR)values-alloy.yaml
-ALLOY_VERSION ?=
 
-# Les variables *_VERSION sont vides par défaut, ce qui installe la dernière
-# version du chart. Pour figer une version :
-#     make deploy LOKI_VERSION=6.x.y
+# Headlamp (interface web Kubernetes, vue Map = cartographie du cluster).
+# Installé dans kube-system, à part de la stack de monitoring.
+HEADLAMP_REPO_NAME ?= headlamp
+HEADLAMP_REPO_URL  ?= https://kubernetes-sigs.github.io/headlamp/
+HEADLAMP_RELEASE   ?= headlamp
+HEADLAMP_CHART     ?= $(HEADLAMP_REPO_NAME)/headlamp
+HEADLAMP_NAMESPACE ?= kube-system
+# Durée de validité du jeton de connexion (make headlamp-token)
+HEADLAMP_TOKEN_DURATION ?= 8h
+
+# Versions figées des charts (PROM_VERSION, LOKI_VERSION, ALLOY_VERSION,
+# HEADLAMP_VERSION) : source unique partagée avec scripts/deploy-monitoring.sh.
+# Pour en tester une autre ponctuellement : make deploy LOKI_VERSION=x.y.z
+# (une valeur vide installe la dernière version du chart).
+include $(MONITORING_DIR)versions.conf
 
 # Secret contenant les identifiants admin de Grafana. Le fichier de valeurs
 # y fait référence (grafana.admin.existingSecret).
@@ -85,6 +94,7 @@ GRAFANA_PORT      ?= 3000
 PROMETHEUS_PORT   ?= 9090
 ALERTMANAGER_PORT ?= 9093
 ALLOY_PORT        ?= 12345
+HEADLAMP_PORT     ?= 4466
 
 # Noms des services créés par kube-prometheus-stack (préfixés par la release)
 SVC_GRAFANA      := $(PROM_RELEASE)-grafana
@@ -96,7 +106,8 @@ HELM_INSTALL := helm upgrade --install --namespace $(NAMESPACE) --wait --timeout
 
 .PHONY: help install-tools check-tools minikube namespace helm-repo secret \
         install-prometheus install-loki install-alloy servicemonitors rules dashboards install deploy status \
-        grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy
+        grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy \
+        install-headlamp headlamp headlamp-token uninstall-headlamp
 
 # -----------------------------------------------------------------------------
 #  Aide
@@ -244,6 +255,39 @@ alloy-ui:
 credentials:
 	@echo "user     : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-user}' | base64 -d)"
 	@echo "password : $$(kubectl -n $(NAMESPACE) get secret $(GRAFANA_SECRET) -o jsonpath='{.data.admin-password}' | base64 -d)"
+
+# -----------------------------------------------------------------------------
+#  Headlamp : cartographie dynamique du cluster (vue Map)
+# -----------------------------------------------------------------------------
+#  Le chart crée le compte de service "headlamp" lié à cluster-admin : le jeton
+#  donne tous les droits sur le cluster. Réservé au minikube local.
+
+## Installe ou met à jour Headlamp (interface web Kubernetes, dans kube-system)
+install-headlamp: minikube
+	helm repo add $(HEADLAMP_REPO_NAME) $(HEADLAMP_REPO_URL) --force-update
+	helm repo update $(HEADLAMP_REPO_NAME)
+	helm upgrade --install $(HEADLAMP_RELEASE) $(HEADLAMP_CHART) \
+		--namespace $(HEADLAMP_NAMESPACE) --wait --timeout $(HELM_TIMEOUT) \
+		$(if $(HEADLAMP_VERSION),--version $(HEADLAMP_VERSION))
+	@echo
+	@echo "Headlamp installé. Jeton : 'make headlamp-token', accès : 'make headlamp'."
+
+## Affiche un jeton de connexion Headlamp (validité : HEADLAMP_TOKEN_DURATION)
+headlamp-token:
+	@kubectl -n $(HEADLAMP_NAMESPACE) create token $(HEADLAMP_RELEASE) --duration=$(HEADLAMP_TOKEN_DURATION)
+
+## Port-forward Headlamp sur http://localhost:4466
+headlamp:
+	@echo "Headlamp : http://localhost:$(HEADLAMP_PORT)  (jeton : make headlamp-token, puis menu Map)"
+	kubectl -n $(HEADLAMP_NAMESPACE) port-forward svc/$(HEADLAMP_RELEASE) $(HEADLAMP_PORT):80
+
+## Désinstalle Headlamp
+uninstall-headlamp:
+	if helm -n $(HEADLAMP_NAMESPACE) status $(HEADLAMP_RELEASE) >/dev/null 2>&1; then
+		helm uninstall $(HEADLAMP_RELEASE) --namespace $(HEADLAMP_NAMESPACE)
+	else
+		echo "Aucune release '$(HEADLAMP_RELEASE)' dans '$(HEADLAMP_NAMESPACE)'."
+	fi
 
 # -----------------------------------------------------------------------------
 #  Suivi et nettoyage
