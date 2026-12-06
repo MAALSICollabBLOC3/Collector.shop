@@ -29,6 +29,7 @@ public class SecurityConfig {
                         // L'API partenaire s'authentifie avec sa propre clé X-Partner-Key.
                         // Elle ne reçoit pas de données de profil sans jeton d'audience consenti.
                         .requestMatchers(HttpMethod.GET, "/publicite/partenaires/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/internal/chat/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/catalogue/categories", "/catalogue/articles",
                                 "/catalogue/articles/*").permitAll()
                         .requestMatchers("/catalogue/mes-articles").hasRole("VENDEUR")

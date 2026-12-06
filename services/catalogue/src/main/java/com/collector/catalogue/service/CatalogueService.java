@@ -1,6 +1,7 @@
 package com.collector.catalogue.service;
 
 import com.collector.catalogue.dto.ArticleRequest;
+import com.collector.catalogue.dto.ChatArticleParticipantsResponse;
 import com.collector.catalogue.dto.ArticleResponse;
 import com.collector.catalogue.dto.CategorieResponse;
 import com.collector.catalogue.dto.PageResponse;
@@ -52,6 +53,14 @@ public class CatalogueService {
     }
 
     /** Un article retiré n'est plus visible du public. */
+    /** Endpoint strictement interne : le vendeur n'est jamais ajouté aux DTO publics. */
+    public ChatArticleParticipantsResponse participantsPourChat(UUID id) {
+        Article article = articles.findById(id)
+                .filter(Article::estEnVente)
+                .orElseThrow(ArticleIntrouvableException::new);
+        return new ChatArticleParticipantsResponse(article.getId(), article.getVendeurId(), article.getTitre());
+    }
+
     public ArticleResponse articleEnVente(UUID id) {
         return articles.findById(id)
                 .filter(Article::estEnVente)

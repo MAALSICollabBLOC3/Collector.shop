@@ -40,7 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "publicite.token-secret=test-key-not-secret-test-key-not-secret",
         "publicite.partenaire.id=site-demo",
         "publicite.partenaire.api-key=partner-test-key-not-secret-partner-key",
-        "publicite.frontend-url=http://localhost:4200"
+        "publicite.frontend-url=http://localhost:4200",
+        "chat.internal-token=collector-chat-internal-test-secret-32chars"
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -167,6 +168,29 @@ class CatalogueApiTest {
                         .header("X-Partner-Key", "partner-test-key-not-secret-partner-key")
                         .header("X-Collector-Audience-Token", jetonAlteree))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void endpointInterneChatResoutLeVendeurUniquementAvecLeJetonServeur() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        String id = mettreEnVente(sellerId, "Article réservé au chat");
+
+        mockMvc.perform(get("/internal/chat/articles/" + id + "/participants"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/internal/chat/articles/" + id + "/participants")
+                        .header("X-Chat-Internal-Token", "mauvais-jeton"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/internal/chat/articles/" + id + "/participants")
+                        .header("X-Chat-Internal-Token", "collector-chat-internal-test-secret-32chars"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.articleId").value(id))
+                .andExpect(jsonPath("$.sellerId").value(sellerId.toString()))
+                .andExpect(jsonPath("$.articleTitle").value("Article réservé au chat"));
+
+        // Le même vendeur reste absent des réponses de l'API catalogue publique.
+        mockMvc.perform(get("/catalogue/articles/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vendeurId").doesNotExist());
     }
 
     // ----- Droits ----------------------------------------------------------------

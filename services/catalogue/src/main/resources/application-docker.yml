@@ -17,3 +17,6 @@ publicite:
     id: ${PUBLICITE_PARTNER_ID:collector-demo}
     api-key: ${PUBLICITE_PARTNER_API_KEY:}
   frontend-url: ${PUBLICITE_FRONTEND_URL:http://localhost:4200}
+
+chat:
+  internal-token: ${CHAT_CATALOGUE_INTERNAL_TOKEN:}
