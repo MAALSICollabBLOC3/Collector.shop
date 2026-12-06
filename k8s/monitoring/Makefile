@@ -38,6 +38,10 @@ SHELL         := /bin/bash
 # Dossier du Makefile : les chemins des fichiers de valeurs partent de là,
 # quel que soit le dossier depuis lequel on lance `make`.
 MONITORING_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+REPO_ROOT := $(abspath $(MONITORING_DIR)/../..)
+GATEWAY_CHART := $(REPO_ROOT)/k8s/charts/gateway
+TRAEFIK_CHART ?= oci://ghcr.io/traefik/helm/traefik
+TRAEFIK_VERSION ?= 43.1.0
 
 NAMESPACE ?= monitoring
 
@@ -115,7 +119,7 @@ RUN := ./scripts/deploy-monitoring.sh
 HELM_INSTALL := helm upgrade --install --namespace $(NAMESPACE) --wait --timeout $(HELM_TIMEOUT)
 
 .PHONY: help install-tools check-tools minikube namespace helm-repo secret \
-        install-prometheus install-loki install-alloy servicemonitors rules dashboards install deploy status \
+        install-prometheus install-loki install-alloy servicemonitors gateway-servicemonitor traefik-servicemonitor rules dashboards install deploy status \
         grafana prometheus alertmanager alloy-ui credentials uninstall clean-legacy \
         install-headlamp headlamp headlamp-token uninstall-headlamp
 
@@ -219,6 +223,24 @@ install-alloy: install-prometheus install-loki
 # Le CRD ServiceMonitor est installé par kube-prometheus-stack, d'où la dépendance.
 servicemonitors: install-prometheus
 	kubectl apply -f $(MONITORING_DIR)servicemonitors.yaml
+	$(MAKE) --no-print-directory gateway-servicemonitor traefik-servicemonitor
+
+## Active le ServiceMonitor optionnel du chart Gateway après installation du CRD
+gateway-servicemonitor:
+	kubectl wait --for=condition=Established --timeout=300s crd/servicemonitors.monitoring.coreos.com
+	helm upgrade --install gateway $(GATEWAY_CHART) --namespace collector --reuse-values \
+		--set serviceMonitor.enabled=true --set serviceMonitor.namespace=$(NAMESPACE) \
+		--wait --timeout $(HELM_TIMEOUT)
+
+## Active le ServiceMonitor Traefik après installation du CRD Prometheus Operator
+traefik-servicemonitor:
+	kubectl wait --for=condition=Established --timeout=300s crd/servicemonitors.monitoring.coreos.com
+	helm upgrade --install traefik $(TRAEFIK_CHART) --version $(TRAEFIK_VERSION) \
+		--namespace traefik --reuse-values \
+		--set metrics.prometheus.serviceMonitor.enabled=true \
+		--set metrics.prometheus.serviceMonitor.namespace=$(NAMESPACE) \
+		--set-string 'metrics.prometheus.serviceMonitor.namespaceSelector.matchNames[0]=traefik' \
+		--wait --timeout $(HELM_TIMEOUT)
 
 ## Applique les règles d'alerte de l'application (prometheus-rules.yaml)
 rules: install-prometheus

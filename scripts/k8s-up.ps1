@@ -9,13 +9,15 @@
                       winget s'ils manquent).
       2. Docker     : démarre Docker Desktop, vérifie la mémoire allouée à WSL2
                       (crée %USERPROFILE%\.wslconfig si besoin).
-      3. minikube   : démarre le cluster (8 Go, 4 CPU) et les addons ingress,
-                      metrics-server et dashboard.
+      3. minikube   : démarre le cluster avec Calico (NetworkPolicy), puis
+                      active metrics-server et dashboard (sans addon ingress NGINX).
       4. Secrets    : génère docker/.env (mots de passe aléatoires) s'il n'existe pas.
-      5. Application: make -C k8s/app apply wait
-      6. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
-                      puis install-headlamp si -AvecHeadlamp
-      7. Accès      : minikube tunnel + port-forwards en arrière-plan, puis
+      5. Sécurité  : make -C k8s/securite deploy (cert-manager, Traefik, TLS,
+                      middlewares, NetworkPolicies et gateway Helm).
+      6. Application: make -C k8s/app apply wait
+      7. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
+                      puis install-headlamp si -AvecHeadlamp.
+      8. Accès      : minikube tunnel + port-forwards en arrière-plan, puis
                       affichage des URLs et des identifiants.
 
 .PARAMETER SansMonitoring
@@ -251,7 +253,7 @@ function Wait-Url([string]$Url, [int]$Secondes = 60) {
     $resolve = @()
     if ($hote -like '*.localhost') { $resolve = @('--resolve', "${hote}:${port}:127.0.0.1") }
     for ($i = 0; $i -lt $Secondes; $i += 2) {
-        $code = & curl.exe -s -o NUL -w '%{http_code}' --max-time 3 @resolve $Url
+        $code = & curl.exe -k -s -o NUL -w '%{http_code}' --max-time 3 @resolve $Url
         if ($code -and $code -ne '000' -and [int]$code -lt 500) { return $true }
         Start-Sleep -Seconds 2
     }
@@ -324,7 +326,7 @@ if ($LASTEXITCODE -eq 0) {
     Write-Ok 'minikube tourne déjà'
 } else {
     # Sur un cluster existant, minikube garde la mémoire/CPU choisies à sa création
-    minikube start --driver=docker --memory $MinikubeMemoire --cpus $MinikubeCpus
+    minikube start --driver=docker --memory $MinikubeMemoire --cpus $MinikubeCpus --cni=calico
     if ($LASTEXITCODE -ne 0) {
         Stop-Script "minikube start a échoué. Relancez avec -Reinitialiser pour recréer un cluster neuf (diagnostic : minikube logs)."
     }
@@ -344,19 +346,20 @@ if (-not $apiPrete) {
                  "        l'application et le monitoring sont redéployés automatiquement).")
 }
 Write-Ok 'API Kubernetes prête'
-foreach ($addon in 'ingress', 'metrics-server', 'dashboard') {
+# Les NetworkPolicies ne sont appliquées que si le CNI supporte ces règles.
+kubectl -n kube-system get daemonset calico-node *> $null
+if ($LASTEXITCODE -ne 0) {
+    Stop-Script "Le cluster existant n'utilise pas Calico. Sauvegardez vos données puis relancez avec -Reinitialiser (cela supprime le cluster et ses volumes)."
+}
+kubectl -n kube-system wait --for=condition=ready pod -l k8s-app=calico-node --timeout=300s *> $null
+if ($LASTEXITCODE -ne 0) { Stop-Script 'Calico ne devient pas prêt après 5 minutes.' }
+# Traefik remplace l'addon ingress NGINX de Minikube.
+minikube addons disable ingress *> $null
+foreach ($addon in 'metrics-server', 'dashboard') {
     minikube addons enable $addon *> $null
     if ($LASTEXITCODE -ne 0) { Stop-Script "Activation de l'addon $addon échouée." }
 }
-Write-Ok 'Addons ingress, metrics-server et dashboard activés'
-# Le contrôleur ingress valide chaque Ingress créé (webhook d'admission) : tant
-# qu'il n'est pas prêt, la création des Ingress de l'application échoue
-# ("failed calling webhook validate.nginx.ingress.kubernetes.io").
-Write-Info "Attente du contrôleur ingress (jusqu'à 5 min sur un cluster neuf)..."
-kubectl -n ingress-nginx wait --for=condition=ready pod `
-    -l app.kubernetes.io/component=controller --timeout=300s *> $null
-if ($LASTEXITCODE -ne 0) { Stop-Script "Le contrôleur ingress n'est pas prêt après 5 minutes (kubectl -n ingress-nginx get pods)." }
-Write-Ok 'Contrôleur ingress prêt'
+Write-Ok 'Calico et addons metrics-server/dashboard prêts'
 
 # =============================================================================
 #  4. Secrets (docker/.env)
@@ -380,7 +383,11 @@ if (Test-Path $envFile) {
 # =============================================================================
 #  5. Application
 # =============================================================================
-Write-Etape '5/7 Application (namespace collector)'
+Write-Etape '5/8 Sécurité Kubernetes (cert-manager, Traefik, TLS et Gateway Helm)'
+Invoke-Make 'k8s/securite' 'deploy'
+Write-Ok 'Socle de sécurité déployé'
+
+Write-Etape '6/8 Application (namespace collector)'
 Invoke-Make 'k8s/app' 'apply wait'
 Write-Ok 'Application déployée'
 
@@ -388,9 +395,9 @@ Write-Ok 'Application déployée'
 #  6. Monitoring
 # =============================================================================
 if ($SansMonitoring) {
-    Write-Etape '6/7 Monitoring : ignoré (-SansMonitoring)'
+    Write-Etape '7/8 Monitoring : ignoré (-SansMonitoring)'
 } else {
-    Write-Etape '6/7 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
+    Write-Etape '7/8 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
     # Mot de passe Grafana : généré seulement à la première installation
     # (le Makefile conserve le secret existant si la variable est vide).
     kubectl -n monitoring get secret grafana-admin *> $null
@@ -403,7 +410,7 @@ if ($SansMonitoring) {
     Write-Ok 'Monitoring déployé'
 }
 if ($AvecHeadlamp) {
-    Write-Etape '6/7 Headlamp (namespace kube-system)'
+    Write-Etape '7/8 Headlamp (namespace kube-system)'
     Invoke-Make 'k8s/monitoring' 'install-headlamp'
     Write-Ok 'Headlamp déployé'
 }
@@ -411,7 +418,7 @@ if ($AvecHeadlamp) {
 # =============================================================================
 #  7. Accès aux interfaces
 # =============================================================================
-Write-Etape '7/7 Accès (tunnel et port-forwards en arrière-plan)'
+Write-Etape '8/8 Accès (tunnel et port-forwards en arrière-plan)'
 Stop-ProcessusArrierePlan
 $minikubeExe = (Get-Command minikube).Source
 $kubectlExe  = (Get-Command kubectl).Source
@@ -435,8 +442,8 @@ foreach ($pf in $PortForwards | Where-Object { $GroupesActifs -contains $_.Group
     $interfaces += $pf
 }
 
-$appOk = Wait-Url 'http://collector.localhost/' 90
-if ($appOk) { Write-Ok 'Application joignable' } else { Write-Alerte "http://collector.localhost ne répond pas encore (minikube tunnel peut demander une autorisation du pare-feu)." }
+$appOk = Wait-Url 'https://collector.localhost/' 90
+if ($appOk) { Write-Ok 'Application joignable' } else { Write-Alerte "https://collector.localhost ne répond pas encore (minikube tunnel peut demander une autorisation du pare-feu)." }
 if (Wait-Url "http://localhost:$PortDashboard/api/v1/namespaces/kubernetes-dashboard/services/http:kubernetes-dashboard:/proxy/" 60) {
     Write-Ok 'Dashboard Kubernetes joignable'
 } else { Write-Alerte 'Dashboard Kubernetes ne répond pas encore.' }
@@ -455,10 +462,10 @@ Write-Host '  Collector.shop est démarré sur minikube'                        
 Write-Host '=====================================================================' -ForegroundColor Green
 Write-Host ''
 Write-Host '  Application'
-Write-Host '    Site web        http://collector.localhost'
-Write-Host '    API             http://collector.localhost/api'
-Write-Host '    Keycloak        http://auth.collector.localhost   (console : /admin)'
-Write-Host '    Comptes de test acheteur@collector.test / Acheteur#2026'
+Write-Host '    Site web        https://collector.localhost'
+Write-Host '    API             https://collector.localhost/api'
+Write-Host '    Keycloak        https://auth.collector.localhost/realms/collector'
+Write-Host '    CA locale       make -C k8s/securite export-ca (à ajouter au magasin de confiance)'
 Write-Host ''
 Write-Host '  Kubernetes'
 Write-Host "    Dashboard       $dashboardUrl"

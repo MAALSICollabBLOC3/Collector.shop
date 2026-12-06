@@ -1,17 +1,6 @@
 # =============================================================================
-#  Application Collector.shop sur minikube
-# =============================================================================
-#
-#  Composants déployés (namespace "collector") : postgres, keycloak, clients,
-#  gateway, frontend, + Ingress (collector.localhost, auth.collector.localhost).
-#
-#  Déploiement complet en une commande (depuis Git Bash sous Windows) :
-#
-#      make -C k8s/app deploy
-#
-#  Prérequis : docker/.env rempli (copie de docker/.env.example) et
-#  `minikube tunnel` lancé dans un autre terminal (voir k8s/README.md).
-#  `make help` liste les cibles.
+# Application Collector.shop sur Minikube avec Calico et Traefik.
+# Le socle cert-manager / Traefik / Gateway est installé par k8s/securite.
 # =============================================================================
 
 SHELL         := /bin/bash
@@ -19,133 +8,100 @@ SHELL         := /bin/bash
 .ONESHELL:
 .DEFAULT_GOAL := help
 
-# -----------------------------------------------------------------------------
-#  Paramètres (surchargeables : `make deploy NAMESPACE=autre`)
-# -----------------------------------------------------------------------------
-
 APP_DIR   := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 REPO_ROOT := $(abspath $(APP_DIR)/../..)
 
 NAMESPACE ?= collector
 ENV_FILE  ?= $(REPO_ROOT)/docker/.env
 
-# Ressources de minikube (la stack de monitoring prend déjà ~2 Go)
 MINIKUBE_DRIVER ?= docker
 MINIKUBE_MEMORY ?= 8g
 MINIKUBE_CPUS   ?= 4
-
-# Délai d'attente des déploiements (Keycloak et la JVM démarrent lentement)
 WAIT_TIMEOUT ?= 300s
 
 KUBECTL := kubectl -n $(NAMESPACE)
 
-.PHONY: help check-tools minikube namespace secrets config apply wait deploy \
-        status logs urls restart uninstall
+.PHONY: help check-tools minikube namespace secrets config apply wait deploy status logs urls restart uninstall
 
-# -----------------------------------------------------------------------------
-#  Aide
-# -----------------------------------------------------------------------------
-
-## Affiche la liste des cibles disponibles
 help:
-	@echo "Cibles disponibles :"
-	@awk '/^## /{desc=substr($$0,4); next} /^[a-zA-Z_-]+:/{if(desc){split($$1,t,":"); printf "  \033[36m%-12s\033[0m %s\n", t[1], desc}; desc=""}' $(MAKEFILE_LIST)
-	@echo
-	@echo "Déploiement complet : make deploy   (puis 'minikube tunnel' dans un autre terminal)"
+	@echo "Cibles disponibles : minikube, namespace, secrets, config, apply, wait, deploy, status, logs, urls, restart, uninstall"
+	@echo "Déploiement complet : make -C k8s/app deploy"
 
-# -----------------------------------------------------------------------------
-#  Prérequis
-# -----------------------------------------------------------------------------
-
-## Vérifie que docker, kubectl et minikube sont installés
+## Vérifie docker, kubectl, minikube et helm
 check-tools:
-	@for tool in docker kubectl minikube; do
-		if ! command -v $$tool >/dev/null; then
-			echo "ERREUR : '$$tool' est introuvable (voir k8s/README.md, Prérequis)."
-			exit 1
-		fi
-	done
+	@for tool in docker kubectl minikube helm; do 		if ! command -v $$tool >/dev/null; then echo "ERREUR : '$$tool' est introuvable."; exit 1; fi; 	done
 
-## Démarre minikube (s'il ne tourne pas déjà) et active les addons ingress et metrics-server
+## Démarre Minikube avec Calico (NetworkPolicy), sans addon ingress-nginx
 minikube: check-tools
 	if minikube status >/dev/null 2>&1; then
-		echo "minikube tourne déjà."
+		echo "Minikube tourne déjà."
+		if ! kubectl -n kube-system get daemonset calico-node >/dev/null 2>&1; then
+			echo "ERREUR : ce cluster existant n'utilise pas Calico."
+			echo "Sauvegardez vos données puis recréez-le avec : minikube delete && make minikube."
+			exit 1
+		fi
 	else
-		minikube start --driver=$(MINIKUBE_DRIVER) --memory $(MINIKUBE_MEMORY) --cpus $(MINIKUBE_CPUS)
+		minikube start --driver=$(MINIKUBE_DRIVER) --memory $(MINIKUBE_MEMORY) --cpus $(MINIKUBE_CPUS) --cni=calico
 	fi
-	minikube addons enable ingress
+	minikube addons disable ingress >/dev/null 2>&1 || true
 	minikube addons enable metrics-server
-	# Le webhook du contrôleur ingress doit répondre avant de créer des Ingress
-	kubectl -n ingress-nginx wait --for=condition=ready pod -l app.kubernetes.io/component=controller --timeout=$(WAIT_TIMEOUT)
-
-# -----------------------------------------------------------------------------
-#  Étapes du déploiement (chacune peut être relancée sans risque)
-# -----------------------------------------------------------------------------
+	kubectl -n kube-system wait --for=condition=ready pod -l k8s-app=calico-node --timeout=$(WAIT_TIMEOUT)
 
 ## Crée le namespace de l'application
 namespace:
 	kubectl apply -f $(APP_DIR)namespace.yaml
 
-## Crée ou met à jour le Secret "collector-secrets" à partir de docker/.env (jamais commité)
+## Crée ou met à jour le Secret collector-secrets depuis docker/.env (jamais commité)
 secrets: namespace
 	@if [ ! -f "$(ENV_FILE)" ]; then
 		echo "ERREUR : $(ENV_FILE) introuvable. Copiez docker/.env.example en docker/.env et remplissez-le."
 		exit 1
 	fi
-	$(KUBECTL) create secret generic collector-secrets \
-		--from-env-file="$(ENV_FILE)" \
-		--dry-run=client -o yaml | kubectl apply -f -
+	$(KUBECTL) create secret generic collector-secrets --from-env-file="$(ENV_FILE)" --dry-run=client -o yaml | kubectl apply -f -
 
-## Crée ou met à jour les ConfigMaps (script d'init PostgreSQL, realm Keycloak) depuis le dépôt
+## Crée les ConfigMaps init PostgreSQL et realm Keycloak
 config: namespace
-	$(KUBECTL) create configmap postgres-init \
-		--from-file="$(REPO_ROOT)/database/init" \
-		--dry-run=client -o yaml | kubectl apply -f -
-	$(KUBECTL) create configmap keycloak-realm \
-		--from-file="$(REPO_ROOT)/keycloak/realm-export.json" \
-		--dry-run=client -o yaml | kubectl apply -f -
+	$(KUBECTL) create configmap postgres-init --from-file="$(REPO_ROOT)/database/init" --dry-run=client -o yaml | kubectl apply -f -
+	$(KUBECTL) create configmap keycloak-realm --from-file="$(REPO_ROOT)/keycloak/realm-export.json" --dry-run=client -o yaml | kubectl apply -f -
 
-## Applique les manifests (kubectl apply -k k8s/app)
+## Applique PostgreSQL, Keycloak, clients et frontend (Gateway et Ingress sont gérés par Helm/Traefik)
 apply: secrets config
 	kubectl apply -k $(APP_DIR)
 
-## Attend que tous les composants soient prêts
+## Attend les déploiements et StatefulSet applicatifs
 wait:
 	$(KUBECTL) rollout status statefulset/postgres --timeout=$(WAIT_TIMEOUT)
 	for d in keycloak clients gateway frontend; do
 		$(KUBECTL) rollout status deployment/$$d --timeout=$(WAIT_TIMEOUT)
 	done
 
-## Déploiement complet : minikube, secrets, config, manifests, attente
-deploy: minikube apply wait status urls
+## Déploiement complet et ordonné : Calico, sécurité, workloads
+deploy: minikube
+	$(MAKE) -C $(REPO_ROOT)/k8s/securite deploy
+	$(MAKE) -C $(APP_DIR) apply wait status urls
 
-# -----------------------------------------------------------------------------
-#  Exploitation
-# -----------------------------------------------------------------------------
-
-## Affiche les pods, services, ingress et volumes du namespace
+## Affiche les pods, services, Ingress, volumes et NetworkPolicies
 status:
-	$(KUBECTL) get pods,svc,ingress,pvc -o wide
+	$(KUBECTL) get pods,svc,ingress,pvc,networkpolicy -o wide
 
 ## Affiche les derniers logs d'un composant : make logs APP=gateway
 logs:
 	$(KUBECTL) logs -l app.kubernetes.io/name=$(APP) --tail=100 --all-containers
 
-## Rappelle les adresses d'accès
+## Rappelle les URLs et l'export de la CA locale
 urls:
 	@echo
 	@echo "Avec 'minikube tunnel' lancé dans un autre terminal :"
-	@echo "  Application : http://collector.localhost"
-	@echo "  API         : http://collector.localhost/api"
-	@echo "  Keycloak    : http://auth.collector.localhost"
+	@echo "  Application : https://collector.localhost"
+	@echo "  API         : https://collector.localhost/api"
+	@echo "  Keycloak    : https://auth.collector.localhost"
+	@echo "  CA locale   : make -C k8s/securite export-ca"
 
-## Redémarre les pods de l'application (ex. après un changement de secret)
 restart:
 	$(KUBECTL) rollout restart deployment
 	$(KUBECTL) rollout restart statefulset
 
-## Supprime l'application (le volume PostgreSQL est conservé)
-# Pour tout effacer, données comprises : kubectl delete namespace collector
+## Supprime l'application sans supprimer les données persistantes PostgreSQL
 uninstall:
-	$(KUBECTL) delete ingress,deployment,statefulset,service \
-		-l app.kubernetes.io/part-of=collector-shop --ignore-not-found
+	$(MAKE) -C $(REPO_ROOT)/k8s/securite uninstall
+	$(KUBECTL) delete deployment,statefulset,service,configmap,networkpolicy -l app.kubernetes.io/part-of=collector-shop --ignore-not-found

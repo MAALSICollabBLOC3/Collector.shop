@@ -44,13 +44,13 @@ spec:
               containerPort: 8080
           env:
             - name: API_URL
-              value: http://collector.localhost/api
+              value: https://collector.localhost/api
             - name: API_ORIGIN
-              value: http://collector.localhost
+              value: https://collector.localhost
             - name: OIDC_AUTHORITY
-              value: http://auth.collector.localhost/realms/collector
+              value: https://auth.collector.localhost/realms/collector
             - name: AUTH_ORIGIN
-              value: http://auth.collector.localhost
+              value: https://auth.collector.localhost
             - name: OIDC_CLIENT_ID
               value: collector-frontend
           securityContext:

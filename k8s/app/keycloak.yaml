@@ -1,7 +1,7 @@
 # =============================================================================
 #  Keycloak : authentification (OIDC), realm "collector"
 # =============================================================================
-#  - Adresse publique : http://auth.collector.localhost (via l'Ingress). C'est elle
+#  - Adresse publique : https://auth.collector.localhost (via l'Ingress). C'est elle
 #    qui est écrite dans les tokens (issuer) : gateway et clients l'attendent.
 #  - Les pods du cluster joignent Keycloak en interne par http://keycloak:8080
 #    (KC_HOSTNAME_BACKCHANNEL_DYNAMIC).
@@ -69,10 +69,13 @@ spec:
               valueFrom:
                 secretKeyRef: { name: collector-secrets, key: KEYCLOAK_ADMIN_PASSWORD }
             - name: KC_HOSTNAME
-              value: http://auth.collector.localhost
+              value: https://auth.collector.localhost
             - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
               value: "true"
-            # Keycloak est derrière l'Ingress NGINX, qui ajoute les en-têtes X-Forwarded-*
+            # Le TLS est terminé par Traefik ; le backend Keycloak reste HTTP dans le cluster.
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            # Keycloak est derrière Traefik, qui ajoute les en-têtes X-Forwarded-*
             - name: KC_PROXY_HEADERS
               value: xforwarded
             - name: KC_HEALTH_ENABLED

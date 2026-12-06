@@ -1,0 +1,40 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: collector-local-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: Collector.shop local development CA
+  secretName: collector-local-ca
+  duration: 87600h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  usages: [cert sign, crl sign, digital signature]
+  issuerRef:
+    name: collector-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: collector-tls
+  namespace: collector
+spec:
+  secretName: collector-tls
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames: [collector.localhost, auth.collector.localhost]
+  usages: [digital signature, key encipherment, server auth]
+  issuerRef:
+    name: collector-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
