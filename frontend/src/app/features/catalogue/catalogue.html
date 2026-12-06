@@ -32,6 +32,7 @@
       <p class="prix">{{ formaterPrix(article.prixCentimes) }}</p>
       <p class="meta">{{ article.categorieLibelle }} · {{ libelleEtat(article.etat) }}</p>
       <p class="description">{{ article.description }}</p>
+      <a class="bouton secondaire contacter" [routerLink]="['/chat']" [queryParams]="{ article: article.id }">Contacter le vendeur</a>
     </li>
   }
 </ul>

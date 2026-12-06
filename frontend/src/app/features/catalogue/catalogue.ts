@@ -2,12 +2,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 
 import { Article, Categorie, formaterPrix, libelleEtat } from '../../shared/models/catalogue.model';
+import { RouterLink } from '@angular/router';
 import { messageErreur } from '../profil/profil.store';
 import { CatalogueApiService } from './catalogue-api.service';
 
 /** Catalogue public : consultable sans compte (exigence du sujet). */
 @Component({
   selector: 'app-catalogue',
+  imports: [RouterLink],
   templateUrl: './catalogue.html',
   styleUrl: './catalogue.scss',
 })

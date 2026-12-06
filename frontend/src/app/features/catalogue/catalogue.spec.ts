@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { Article } from '../../shared/models/catalogue.model';
@@ -28,7 +29,7 @@ describe('Catalogue', () => {
     vi.clearAllMocks();
     TestBed.configureTestingModule({
       imports: [Catalogue],
-      providers: [{ provide: CatalogueApiService, useValue: api }],
+      providers: [provideRouter([]), { provide: CatalogueApiService, useValue: api }],
     });
   });
 

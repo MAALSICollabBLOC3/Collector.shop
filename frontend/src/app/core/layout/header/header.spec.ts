@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 import { SessionService } from '../../auth/session.service';
 import { ProfilStore } from '../../../features/profil/profil.store';
 import { Header } from './header';
+import { ChatApiService } from '../../../features/chat/chat-api.service';
+import { of } from 'rxjs';
 
 describe('Header', () => {
   const connecte = signal(false);
@@ -30,6 +32,7 @@ describe('Header', () => {
         provideRouter([]),
         { provide: SessionService, useValue: session },
         { provide: ProfilStore, useValue: store },
+        { provide: ChatApiService, useValue: { nombreNonLus: vi.fn(() => of({ count: 0 })) } },
       ],
     });
   });

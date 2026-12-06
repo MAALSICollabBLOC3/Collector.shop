@@ -20,6 +20,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/vendre/vendre').then((m) => m.Vendre),
   },
   {
+    path: 'chat',
+    title: 'Messagerie | Collector.shop',
+    canActivate: [autoLoginPartialRoutesGuard],
+    loadComponent: () => import('./features/chat/chat').then((m) => m.Chat),
+  },
+  {
     path: 'profil',
     title: 'Mon profil | Collector.shop',
     // Non connecté : redirection automatique vers la page de connexion
