@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Contrôles statiques du contrat de sécurité Kubernetes.
+# Ces assertions complètent helm template / kubectl kustomize ; elles ne
+# remplacent pas un test de runtime sur un cluster Minikube.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+echec() { printf '✘ %s\n' "$1" >&2; exit 1; }
+ok() { printf '✔ %s\n' "$1"; }
+contient() {
+  local fichier="$1" texte="$2" description="$3"
+  grep -Fq -- "$texte" "$fichier" || echec "$description"
+  ok "$description"
+}
+absent() {
+  local fichier="$1" texte="$2" description="$3"
+  if grep -Fq -- "$texte" "$fichier"; then echec "$description"; fi
+  ok "$description"
+}
+
+[[ ! -e k8s/charts/gateway ]] || echec "Le chart Kubernetes de la Gateway applicative doit être supprimé"
+ok "Aucun chart Kubernetes Spring Cloud Gateway"
+absent k8s/app/kustomization.yaml "gateway.yaml" "Aucun manifest Gateway n'est référencé par Kustomize"
+absent k8s/securite/ingress.yaml "name: gateway" "Aucun Ingress ne cible un Service gateway"
+
+contient k8s/securite/ingress.yaml "path: /api/clients" "Route /api/clients présente"
+contient k8s/securite/ingress.yaml "path: /api/catalogue" "Route /api/catalogue présente"
+contient k8s/securite/ingress.yaml "name: clients" "Backend Clients présent"
+contient k8s/securite/ingress.yaml "name: catalogue" "Backend Catalogue présent"
+contient k8s/securite/middlewares.yaml "name: api-strip-prefix" "Middleware StripPrefix déclaré"
+contient k8s/securite/middlewares.yaml "- /api" "Préfixe /api retiré"
+contient k8s/securite/ingress.yaml "collector-api-strip-prefix@kubernetescrd" "Middleware StripPrefix associé à l'Ingress API"
+
+contient k8s/securite/middlewares.yaml "accessControlAllowOriginList:" "Liste blanche CORS configurée"
+contient k8s/securite/middlewares.yaml "- https://collector.localhost" "CORS limité à l'origine officielle"
+contient k8s/securite/middlewares.yaml "name: api-rate-limit" "Rate limit configuré"
+contient k8s/securite/middlewares.yaml "name: api-buffering" "Limite de taille des requêtes configurée"
+absent k8s/securite/ingress.yaml "/admin" "Aucune route Keycloak admin publiée"
+absent k8s/securite/ingress.yaml "/actuator" "Aucune route Actuator publiée"
+absent k8s/securite/ingress.yaml "/dashboard" "Aucun dashboard Traefik publié"
+
+contient k8s/securite/network-policies.yaml "name: clients-ingress" "NetworkPolicy Clients dédiée"
+contient k8s/securite/network-policies.yaml "name: catalogue-ingress" "NetworkPolicy Catalogue dédiée"
+contient k8s/securite/network-policies.yaml "kubernetes.io/metadata.name: traefik" "Traefik autorisé comme entrée"
+contient k8s/securite/network-policies.yaml "kubernetes.io/metadata.name: monitoring" "Prometheus autorisé pour les métriques"
+absent k8s/securite/network-policies.yaml "name: gateway-ingress" "Ancienne NetworkPolicy Gateway supprimée"
+absent k8s/securite/network-policies.yaml "app.kubernetes.io/name: gateway" "Aucun pod Gateway autorisé par les policies"
+
+for fichier in k8s/app/clients.yaml k8s/app/catalogue.yaml; do
+  contient "$fichier" "runAsNonRoot: true" "$fichier : non-root activé"
+  contient "$fichier" "runAsUser: 10001" "$fichier : UID non-root fixe"
+  contient "$fichier" "readOnlyRootFilesystem: true" "$fichier : filesystem racine read-only"
+  contient "$fichier" "allowPrivilegeEscalation: false" "$fichier : élévation de privilèges désactivée"
+  contient "$fichier" "type: RuntimeDefault" "$fichier : seccomp RuntimeDefault"
+  contient "$fichier" "drop:" "$fichier : bloc de suppression de capabilities présent"
+  contient "$fichier" "ALL" "$fichier : toutes les capabilities supprimées"
+done
+contient services/clients/Dockerfile "USER 10001:10001" "Image Clients exécutée avec UID/GID numérique"
+contient services/catalogue/Dockerfile "USER 10001:10001" "Image Catalogue exécutée avec UID/GID numérique"
+contient k8s/app/clients.yaml "mountPath: /tmp" "Clients dispose d'un volume temporaire explicite"
+contient k8s/app/catalogue.yaml "mountPath: /tmp" "Catalogue dispose d'un volume temporaire explicite"
+
+printf '\nTous les contrôles statiques Kubernetes sont passés.\n'

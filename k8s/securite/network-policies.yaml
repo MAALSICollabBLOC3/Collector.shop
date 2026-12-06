@@ -1,31 +1,6 @@
-# NetworkPolicies effectivement appliquées par le CNI Calico.
-# Les flux sortants restent ouverts pour DNS, JWKS et appels inter-services.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: gateway-ingress
-  namespace: collector
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: gateway
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: traefik
-      ports:
-        - protocol: TCP
-          port: 8080
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-      ports:
-        - protocol: TCP
-          port: 8080
----
+# NetworkPolicies enforced by Calico.
+# Egress is not restricted: DNS, JWKS and service dependencies remain reachable.
+# This residual exposure is tracked in docs/securite/registre-risques.md.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -69,12 +44,6 @@ spec:
               kubernetes.io/metadata.name: collector
           podSelector:
             matchLabels:
-              app.kubernetes.io/name: gateway
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: collector
-          podSelector:
-            matchLabels:
               app.kubernetes.io/name: clients
         - namespaceSelector:
             matchLabels:
@@ -96,25 +65,21 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: business-services-ingress
+  name: clients-ingress
   namespace: collector
 spec:
   podSelector:
-    matchExpressions:
-      - key: app.kubernetes.io/name
-        operator: In
-        values: [clients, catalogue]
+    matchLabels:
+      app.kubernetes.io/name: clients
   policyTypes: [Ingress]
   ingress:
     - from:
-        - podSelector:
+        - namespaceSelector:
             matchLabels:
-              app.kubernetes.io/name: gateway
+              kubernetes.io/metadata.name: traefik
       ports:
         - protocol: TCP
           port: 8081
-        - protocol: TCP
-          port: 8082
     - from:
         - namespaceSelector:
             matchLabels:
@@ -122,6 +87,30 @@ spec:
       ports:
         - protocol: TCP
           port: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalogue-ingress
+  namespace: collector
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: catalogue
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+      ports:
+        - protocol: TCP
+          port: 8082
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
         - protocol: TCP
           port: 8082
 ---

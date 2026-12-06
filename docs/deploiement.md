@@ -2,7 +2,7 @@
 
 ## Minikube local
 
-Le déploiement Kubernetes utilise le CNI Calico, nécessaire pour faire respecter les objets `NetworkPolicy`. Il n'utilise plus l'addon ingress-nginx de Minikube.
+Le déploiement Kubernetes utilise Calico pour appliquer les objets `NetworkPolicy`. **Traefik est l'unique point d'entrée HTTP(S)** : il termine TLS, applique les middlewares de sécurité et route directement vers le frontend, Clients, Catalogue et Keycloak. La Spring Cloud Gateway reste utilisée dans Docker Compose et les tests associés, mais n'est pas déployée dans Kubernetes.
 
 ### Préparer et lancer
 
@@ -11,14 +11,14 @@ cp docker/.env.example docker/.env
 make -C k8s/app deploy
 ```
 
-La cible orchestre dans l'ordre :
+La cible orchestre :
 1. démarrage / contrôle Minikube et Calico ;
 2. installation de cert-manager et de ses CRDs ;
 3. installation de Traefik depuis son chart OCI officiel ;
 4. création de la CA locale, du ClusterIssuer CA et du certificat TLS ;
-5. application des NetworkPolicies et middlewares Traefik ;
-6. déploiement de Spring Cloud Gateway depuis le chart Helm maison ;
-7. déploiement de PostgreSQL, Keycloak, clients, catalogue et frontend.
+5. suppression d'une éventuelle ancienne release Helm Spring Cloud Gateway ;
+6. application des NetworkPolicies et middlewares Traefik ;
+7. déploiement de PostgreSQL, Keycloak, Clients, Catalogue et frontend.
 
 Démarrer ensuite `minikube tunnel` dans un terminal séparé si le système le requiert. Sous Windows, utiliser `scripts/k8s-up.ps1`, qui gère le tunnel et les port-forwards.
 
@@ -29,7 +29,8 @@ Démarrer ensuite `minikube tunnel` dans un terminal séparé si le système le 
 | Composant | URL |
 |---|---|
 | Frontend | https://collector.localhost |
-| API Gateway | https://collector.localhost/api |
+| API Clients | https://collector.localhost/api/clients |
+| API Catalogue | https://collector.localhost/api/catalogue |
 | Keycloak (OIDC) | https://auth.collector.localhost |
 
 Le dashboard Traefik n'est pas exposé. L'administration Keycloak `/admin` et les routes Actuator ne sont pas publiées.
@@ -61,17 +62,22 @@ cmctl status certificate collector-tls -n collector
 |---|---|---|
 | cert-manager | `oci://quay.io/jetstack/charts/cert-manager` | `v1.21.3` |
 | Traefik | `oci://ghcr.io/traefik/helm/traefik` | `43.1.0` |
-| Gateway Collector | `k8s/charts/gateway/` | `0.1.0` |
 
-Les paramètres versionnés se trouvent dans `k8s/securite/values-cert-manager.yaml`, `k8s/securite/values-traefik.yaml` et `k8s/charts/gateway/values.yaml`.
+Les paramètres versionnés se trouvent dans `k8s/securite/values-cert-manager.yaml` et `k8s/securite/values-traefik.yaml`.
 
-## Sécurité réseau et routes
+## Routage et sécurité réseau
 
-Calico permet d'appliquer les NetworkPolicies : l'entrée de la Gateway, du frontend et de Keycloak est limitée aux pods Traefik et aux consommateurs internes explicitement autorisés ; les services clients et catalogue n'acceptent que la Gateway et Prometheus ; PostgreSQL n'accepte que clients, Catalogue et Keycloak. Prometheus accède aux endpoints métriques nécessaires.
+Traefik route les chemins publics :
+- `/api/clients/**` vers le Service Kubernetes `clients:8081`, après retrait du préfixe `/api` ;
+- `/api/catalogue/**` vers `catalogue:8082`, après retrait du préfixe `/api` ;
+- `/` vers le frontend ;
+- `/realms/**` et `/resources/**` sur l'hôte `auth.collector.localhost` vers Keycloak.
 
-Les Ingress ne créent pas de route pour `/admin`, `/actuator/**` ou le dashboard Traefik. Les routes API restent explicites dans Spring Cloud Gateway. La gateway vérifie le JWT avec l'issuer public HTTPS et le JWKS interne de Keycloak.
+Traefik applique HSTS, `X-Content-Type-Options`, anti-framing, Referrer-Policy, CSP, CORS limité à `https://collector.localhost`, rate limiting et limite de taille des requêtes. Les services Clients et Catalogue vérifient chacun le JWT Keycloak et leurs rôles : ACHETEUR pour le profil, VENDEUR pour la gestion des articles. Le contrôle de propriété d'un article reste effectué par Catalogue.
 
-Le monitoring active les ServiceMonitors de la Gateway et de Traefik après l'installation du CRD Prometheus Operator. Sans monitoring, les métriques applicatives restent activées, mais aucun ServiceMonitor n'est créé automatiquement.
+Calico limite l'entrée de Clients, Catalogue, frontend et Keycloak aux pods Traefik et aux consommateurs internes explicitement autorisés ; PostgreSQL n'accepte que Clients, Catalogue et Keycloak. Prometheus accède aux endpoints métriques nécessaires. Les politiques actuelles filtrent l'entrée ; l'egress n'est pas encore restreint.
+
+Le ServiceMonitor partagé couvre Clients et Catalogue ; Traefik possède son propre ServiceMonitor activé après l'installation du CRD Prometheus Operator.
 
 ## Contrôles rapides
 
@@ -79,9 +85,11 @@ Le monitoring active les ServiceMonitors de la Gateway et de Traefik après l'in
 curl -I http://collector.localhost
 curl -I https://collector.localhost
 curl -i https://collector.localhost/api/clients/me
+curl -i https://collector.localhost/api/catalogue/categories
 kubectl -n collector get ingress,networkpolicy,certificate
 kubectl -n traefik get pods,svc
 kubectl -n cert-manager get pods,clusterissuer,certificate
+bash scripts/smoke-test-k8s.sh
 ```
 
-Le premier `curl` doit rediriger vers HTTPS ; l'appel API protégé sans jeton doit renvoyer `401`. Un jeton valide mais sans rôle attendu doit être refusé par le microservice avec `403`.
+Le premier `curl` doit rediriger vers HTTPS. L'appel Clients protégé sans jeton doit renvoyer `401`; le Catalogue public doit renvoyer `200`. Les tests d'intégration Java couvrent aussi les refus `403` en cas de rôle insuffisant. La CI valide les manifests et les règles statiques, mais ne crée pas de cluster Minikube : le script smoke Kubernetes doit être lancé sur un vrai cluster local pour constituer la preuve du comportement TLS/réseau en runtime.

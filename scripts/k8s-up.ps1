@@ -13,7 +13,7 @@
                       active metrics-server et dashboard (sans addon ingress NGINX).
       4. Secrets    : génère docker/.env (mots de passe aléatoires) s'il n'existe pas.
       5. Sécurité  : make -C k8s/securite deploy (cert-manager, Traefik, TLS,
-                      middlewares, NetworkPolicies et gateway Helm).
+                      middlewares, NetworkPolicies et retrait d'une ancienne release Gateway).
       6. Application: make -C k8s/app apply wait
       7. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
                       puis install-headlamp si -AvecHeadlamp.
@@ -398,7 +398,7 @@ if (Test-Path $envFile) {
 # =============================================================================
 #  5. Application
 # =============================================================================
-Write-Etape '5/8 Sécurité Kubernetes (cert-manager, Traefik, TLS et Gateway Helm)'
+Write-Etape '5/8 Sécurité Kubernetes (cert-manager, Traefik, TLS et nettoyage de l’ancienne Gateway)'
 Invoke-Make 'k8s/securite' 'deploy'
 Write-Ok 'Socle de sécurité déployé'
 

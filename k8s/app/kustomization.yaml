@@ -1,4 +1,4 @@
-# Ressources applicatives non gérées par Helm (Gateway et Ingress sont externes).
+# Ressources applicatives hors Helm. Traefik et les routes sont gérés par k8s/securite ; la Spring Cloud Gateway n'est pas déployée dans Kubernetes.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 

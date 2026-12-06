@@ -23,7 +23,9 @@ metadata:
   namespace: collector
 spec:
   headers:
-    contentSecurityPolicy: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://collector.localhost https://auth.collector.localhost; frame-src https://auth.collector.localhost; form-action 'self' https://auth.collector.localhost"
+    # Aligné sur la CSP du template Nginx frontend : pas de policy additionnelle
+    # contradictoire lorsque la réponse traverse les deux couches.
+    contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://collector.localhost https://auth.collector.localhost; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://auth.collector.localhost; object-src 'none'"
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -41,6 +43,41 @@ spec:
     customResponseHeaders:
       Server: ""
       X-Powered-By: ""
+---
+# Same-origin browser API; Authorization: Bearer is used, not cookies.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-cors
+  namespace: collector
+spec:
+  headers:
+    accessControlAllowOriginList:
+      - https://collector.localhost
+    accessControlAllowMethods:
+      - GET
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
+    accessControlAllowHeaders:
+      - Authorization
+      - Content-Type
+      - Accept-Language
+    accessControlMaxAge: 3600
+    addVaryHeader: true
+---
+# Preserve public /api/* contract, remove /api before sending requests downstream.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-strip-prefix
+  namespace: collector
+spec:
+  stripPrefix:
+    prefixes:
+      - /api
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
