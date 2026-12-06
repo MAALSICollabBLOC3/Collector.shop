@@ -76,5 +76,6 @@ contient k8s/securite/network-policies.yaml "name: traefik-backend-egress" "Egre
 contient k8s/securite/network-policies.yaml "namespace: traefik" "Policy egress appliquée dans le namespace Traefik"
 absent k8s/securite/network-policies.yaml "cidr: 0.0.0.0/0" "Aucune règle egress IPv4 ouverte à tout Internet"
 absent k8s/securite/network-policies.yaml "cidr: ::/0" "Aucune règle egress IPv6 ouverte à tout Internet"
+contient scripts/smoke-test-k8s-egress.sh "kubernetes.default.svc 443" "Smoke test vérifie l’accès de Traefik à l’API Kubernetes"
 
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'

@@ -35,7 +35,7 @@ Cette matrice décrit les flux egress nécessaires au déploiement Kubernetes co
 
 ## Cas particulier du plan de contrôle Kubernetes
 
-Traefik utilise l'API Kubernetes pour observer les Ingress, Services, Endpoints et Secrets TLS. Le trafic vers le plan de contrôle hébergé sur le nœud dépend du traitement du trafic node/host-network par le CNI et n'est pas exprimé comme un flux vers un pod applicatif. La validation doit donc inclure le smoke test HTTPS/Ingress après application des policies, en plus des probes de connectivité ci-dessous. Ne pas considérer le routage validé sur la seule base du rendu YAML.
+Traefik utilise l'API Kubernetes pour observer les Ingress, Services, Endpoints et Secrets TLS. La spécification NetworkPolicy Kubernetes prévoit que le trafic vers et depuis le nœud hébergeant un pod reste autorisé ; le comportement des pods hostNetwork reste toutefois dépendant du CNI. Le smoke test vérifie donc explicitement la connectivité vers kubernetes.default.svc:443 et le script HTTPS/Ingress après application des policies. Ne pas considérer le routage validé sur la seule base du rendu YAML.
 
 ## Vérification
 
