@@ -9,7 +9,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/chat
     username: chat
-    password: ${CHAT_DB_PASSWORD}
+    password: ${CHAT_DB_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:

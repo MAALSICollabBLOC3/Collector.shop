@@ -23,6 +23,12 @@ spring:
                 - Path=/api/catalogue/**
               filters:
                 - StripPrefix=1
+            - id: chat
+              uri: ${collector.services.chat}
+              predicates:
+                - Path=/api/chat/**
+              filters:
+                - StripPrefix=1
             # API server-to-server partenaire : /api/publicite/... devient /publicite/...
             - id: publicite-partenaires
               uri: ${collector.services.catalogue}
@@ -42,6 +48,7 @@ collector:
   services:
     clients: http://localhost:8081
     catalogue: http://localhost:8082
+    chat: http://localhost:8083
   cors:
     allowed-origins: http://localhost:4200
 

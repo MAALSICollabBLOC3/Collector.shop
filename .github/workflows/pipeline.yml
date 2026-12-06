@@ -40,6 +40,10 @@ jobs:
     name: CI catalogue
     uses: ./.github/workflows/ci-catalogue.yml
 
+  ci-chat:
+    name: CI chat
+    uses: ./.github/workflows/ci-chat.yml
+
   ci-gateway:
     name: CI gateway
     uses: ./.github/workflows/ci-gateway.yml
@@ -88,7 +92,7 @@ jobs:
   # ---------------------------------------------------------------------------
   images:
     name: Images
-    needs: [ci-clients, ci-catalogue, ci-gateway, ci-frontend, securite, sonar, helm-kubernetes]
+    needs: [ci-clients, ci-catalogue, ci-chat, ci-gateway, ci-frontend, securite, sonar, helm-kubernetes]
     uses: ./.github/workflows/images.yml
     permissions:
       contents: read

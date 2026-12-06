@@ -64,6 +64,7 @@ fi
 # -----------------------------------------------------------------------------
 titre "2. Sécurité de l'API"
 verifier "Sans token : refusé par la gateway" "401" "$(code_http "$GATEWAY_URL/api/clients/me")"
+verifier "Chat protégé sans token" "401" "$(code_http "$GATEWAY_URL/api/chat/conversations")"
 # Faux token au format JWT mais avec une signature inventée, fabriqué à l'exécution
 # (aucun token écrit en dur dans le code : le scan de secrets le signalerait).
 b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '/+' '_-'; }

@@ -29,9 +29,11 @@ jobs:
           gen_secret() { openssl rand -hex 32; }
           sed -e "s/change-me-postgres/$(gen)/" -e "s/change-me-keycloak-db/$(gen)/" \
               -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-catalogue-db/$(gen)/" \
+              -e "s/change-me-chat-db/$(gen)/" \
               -e "s/change-me-keycloak-admin/$(gen)/" \
               -e "s/change-me-publicite-token-secret-32-chars-minimum/$(gen_secret)/" \
               -e "s/change-me-publicite-partner-api-key-32-chars/$(gen_secret)/" \
+              -e "s/change-me-chat-internal-token-32-chars-minimum/$(gen_secret)/" \
               docker/.env.example > docker/.env
 
       - name: Construire les images
@@ -52,13 +54,13 @@ jobs:
             echo "commit=$GITHUB_SHA"
             echo "date_utc=$(date -u +%FT%TZ)"
             echo "trivy=0.77.0"
-            echo "images=clients,catalogue,gateway,frontend"
+            echo "images=clients,catalogue,chat,gateway,frontend"
             echo "workflow_run_id=$GITHUB_RUN_ID"
           } > reports/security/image-scan-metadata.txt
 
       - name: Produire les rapports SARIF complets des images
         run: |
-          for image in clients catalogue gateway frontend; do
+          for image in clients catalogue chat gateway frontend; do
             echo "::group::Rapport Trivy collector/${image}:dev"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$GITHUB_WORKSPACE:/repo" \
@@ -72,7 +74,7 @@ jobs:
       - name: Bloquer les images avec vulnérabilités HIGH ou CRITICAL corrigibles
         run: |
           echec=0
-          for image in clients catalogue gateway frontend; do
+          for image in clients catalogue chat gateway frontend; do
             echo "::group::Scan bloquant collector/${image}:dev"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$HOME/.cache/trivy:/root/.cache/trivy" \
@@ -116,7 +118,7 @@ jobs:
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTEUR" --password-stdin
           proprietaire="${GITHUB_REPOSITORY_OWNER,,}"
           version="${COMMIT::7}"
-          for image in clients catalogue gateway frontend; do
+          for image in clients catalogue chat gateway frontend; do
             for tag in "$version" latest; do
               cible="ghcr.io/${proprietaire}/collector-${image}:${tag}"
               docker tag "collector/${image}:dev" "$cible"
