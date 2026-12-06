@@ -125,6 +125,7 @@ run_probe "$TRAEFIK_NAMESPACE" egress-probe-traefik traefik "
   expect_open clients 8081
   expect_open catalogue 8082
   expect_open keycloak 8080
+  expect_open chat 8083
   # Traefik must still reach the Kubernetes API to watch Services/Ingresses.
   expect_open kubernetes.default.svc 443
   expect_blocked postgres 5432

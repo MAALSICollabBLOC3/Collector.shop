@@ -75,6 +75,7 @@ contient k8s/securite/network-policies.yaml "name: keycloak-egress" "Egress Keyc
 contient k8s/securite/network-policies.yaml "name: chat-ingress" "Ingress Chat autorisé depuis Traefik et monitoring"
 contient k8s/securite/network-policies.yaml "name: chat-egress" "Egress Chat limité à PostgreSQL, Keycloak et Catalogue"
 contient k8s/securite/network-policies.yaml "name: chat-db-bootstrap-egress" "Egress du Job bootstrap limité à PostgreSQL"
+contient k8s/securite/network-policies.yaml "port: 8083" "Traefik peut joindre le backend Chat sur son port HTTP"
 contient k8s/securite/network-policies.yaml "app.kubernetes.io/name: chat-db-bootstrap" "Job bootstrap autorisé vers PostgreSQL"
 contient k8s/securite/network-policies.yaml "name: traefik-backend-egress" "Egress Traefik limité aux backends"
 contient k8s/securite/network-policies.yaml "namespace: traefik" "Policy egress appliquée dans le namespace Traefik"
