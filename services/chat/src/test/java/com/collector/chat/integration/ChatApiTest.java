@@ -15,7 +15,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -28,7 +29,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -224,9 +225,18 @@ class ChatApiTest {
         };
     }
 
-    private static JwtRequestPostProcessor user(UUID id, String... roles) {
-        return jwt().jwt(jwt -> jwt.subject(id.toString())
-                        .claim("realm_access", Map.of("roles", List.of(roles))))
-                .authorities(new KeycloakRoleConverter());
+    /**
+     * Crée l'authentification JWT Keycloak sans le JwtRequestPostProcessor de Spring Security Test,
+     * qui désactive le filtre CSRF dans les requêtes MockMvc.
+     */
+    private static RequestPostProcessor user(UUID id, String... roles) {
+        Jwt token = Jwt.withTokenValue("test-access-token")
+                .header("alg", "none")
+                .subject(id.toString())
+                .claim("realm_access", Map.of("roles", List.of(roles)))
+                .build();
+        JwtAuthenticationToken jwtAuthentication = new JwtAuthenticationToken(
+                token, new KeycloakRoleConverter().convert(token));
+        return authentication(jwtAuthentication);
     }
 }
