@@ -28,7 +28,7 @@ class CatalogueParticipantsClientTest {
     @Test
     void refuseUnJetonInterneTropCourtDesLaConstruction() {
         assertThrows(IllegalStateException.class,
-                () -> new CatalogueParticipantsClient(BASE_URL, "trop-court", RestClient.builder()));
+                () -> new CatalogueParticipantsClient(BASE_URL, "trop-court", RestClient.create(BASE_URL)));
     }
 
     @Test
@@ -37,7 +37,7 @@ class CatalogueParticipantsClientTest {
         UUID sellerId = UUID.randomUUID();
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder);
+        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder.baseUrl(BASE_URL).build());
         String body = """
                 {"articleId":"%s","sellerId":"%s","articleTitle":"Vinyle rare"}
                 """.formatted(articleId, sellerId);
@@ -60,7 +60,7 @@ class CatalogueParticipantsClientTest {
         UUID articleId = UUID.randomUUID();
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder);
+        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder.baseUrl(BASE_URL).build());
         server.expect(requestTo(BASE_URL + PATH.formatted(articleId)))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
@@ -74,7 +74,7 @@ class CatalogueParticipantsClientTest {
         UUID articleId = UUID.randomUUID();
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder);
+        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder.baseUrl(BASE_URL).build());
         server.expect(requestTo(BASE_URL + PATH.formatted(articleId)))
                 .andExpect(header("X-Chat-Internal-Token", TOKEN))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
@@ -88,7 +88,7 @@ class CatalogueParticipantsClientTest {
         UUID articleId = UUID.randomUUID();
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder);
+        CatalogueParticipantsClient client = new CatalogueParticipantsClient(BASE_URL, TOKEN, builder.baseUrl(BASE_URL).build());
         server.expect(requestTo(BASE_URL + PATH.formatted(articleId)))
                 .andRespond(withServerError());
 
