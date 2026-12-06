@@ -132,4 +132,24 @@ run_probe "$TRAEFIK_NAMESPACE" egress-probe-traefik traefik "
 "
 
 echo
+
+run_probe "$COLLECTOR_NAMESPACE" egress-probe-chat chat "
+  $CHECK_HELPERS
+  nslookup postgres >/dev/null
+  expect_open postgres 5432
+  expect_open keycloak 8080
+  expect_open catalogue 8082
+  expect_blocked clients 8081
+  expect_blocked 1.1.1.1 443
+"
+
+run_probe "$COLLECTOR_NAMESPACE" egress-probe-chat-db-bootstrap chat-db-bootstrap "
+  $CHECK_HELPERS
+  nslookup postgres >/dev/null
+  expect_open postgres 5432
+  expect_blocked keycloak 8080
+  expect_blocked catalogue 8082
+  expect_blocked 1.1.1.1 443
+"
+
 echo "Tous les tests egress runtime sont passés."

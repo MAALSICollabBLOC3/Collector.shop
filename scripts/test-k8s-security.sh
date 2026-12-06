@@ -72,10 +72,15 @@ contient k8s/securite/network-policies.yaml "k8s-app: kube-dns" "Seuls les pods 
 contient k8s/securite/network-policies.yaml "name: clients-egress" "Egress Clients dédié"
 contient k8s/securite/network-policies.yaml "name: catalogue-egress" "Egress Catalogue dédié"
 contient k8s/securite/network-policies.yaml "name: keycloak-egress" "Egress Keycloak dédié"
+contient k8s/securite/network-policies.yaml "name: chat-ingress" "Ingress Chat autorisé depuis Traefik et monitoring"
+contient k8s/securite/network-policies.yaml "name: chat-egress" "Egress Chat limité à PostgreSQL, Keycloak et Catalogue"
+contient k8s/securite/network-policies.yaml "name: chat-db-bootstrap-egress" "Egress du Job bootstrap limité à PostgreSQL"
+contient k8s/securite/network-policies.yaml "app.kubernetes.io/name: chat-db-bootstrap" "Job bootstrap autorisé vers PostgreSQL"
 contient k8s/securite/network-policies.yaml "name: traefik-backend-egress" "Egress Traefik limité aux backends"
 contient k8s/securite/network-policies.yaml "namespace: traefik" "Policy egress appliquée dans le namespace Traefik"
 absent k8s/securite/network-policies.yaml "cidr: 0.0.0.0/0" "Aucune règle egress IPv4 ouverte à tout Internet"
 absent k8s/securite/network-policies.yaml "cidr: ::/0" "Aucune règle egress IPv6 ouverte à tout Internet"
+contient k8s/securite/network-policies.yaml "app.kubernetes.io/name: chat" "Traefik et PostgreSQL disposent des exceptions Chat nécessaires"
 contient scripts/smoke-test-k8s-egress.sh "kubernetes.default.svc 443" "Smoke test vérifie l’accès de Traefik à l’API Kubernetes"
 
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'
