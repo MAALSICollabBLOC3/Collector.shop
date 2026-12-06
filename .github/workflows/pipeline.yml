@@ -82,6 +82,7 @@ jobs:
         run: |
           bash scripts/test-k8s-security.sh
           bash -n scripts/smoke-test-k8s.sh
+          bash -n scripts/smoke-test-k8s-egress.sh
 
   # ---------------------------------------------------------------------------
   # ② Images : seulement si TOUT a réussi à l'étape ①

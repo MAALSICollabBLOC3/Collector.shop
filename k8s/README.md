@@ -156,7 +156,7 @@ Les versions et les paramètres sont suivis dans `k8s/securite/values-*.yaml`. A
 - Traefik route explicitement `/api/clients/**` et `/api/catalogue/**` vers les Services métier ; le préfixe `/api` est retiré. Aucun endpoint Actuator n'est publié.
 - Les middlewares appliquent HSTS, nosniff, anti-framing, Referrer-Policy, une CSP pour le frontend, le CORS restreint au frontend, une limite de débit et une taille maximale de corps sur l'API.
 - Clients et Catalogue vérifient les JWT et rôles ; la règle réseau autorise uniquement Traefik et Prometheus à joindre leurs ports HTTP. Keycloak est aussi accessible par les services métier pour la validation JWKS.
-- Calico est obligatoire pour l'application effective des NetworkPolicies. Les politiques filtrent l'entrée ; l'egress reste ouvert à ce stade.
+- Calico est obligatoire pour l'application effective des NetworkPolicies. Dans collector, l'egress est refusé par défaut ; seuls DNS, PostgreSQL et le JWKS Keycloak sont ouverts selon le workload. Dans traefik, seuls DNS et les ports des backends publiés sont autorisés. Voir la matrice docs/securite/flux-egress.md.
 - Les conteneurs Clients et Catalogue utilisent UID/GID 10001, `runAsNonRoot`, un filesystem racine en lecture seule, `seccompProfile: RuntimeDefault`, aucune élévation de privilèges et aucune capability Linux.
 
 ## Vérification d'accès API
@@ -187,6 +187,7 @@ Après déploiement et export de la CA :
 make -C k8s/securite export-ca
 bash scripts/test-k8s-security.sh
 bash scripts/smoke-test-k8s.sh
+bash scripts/smoke-test-k8s-egress.sh
 ```
 
 Le test statique tourne dans la CI ; le smoke test nécessite un cluster Minikube actif, le tunnel et la CA approuvée.
