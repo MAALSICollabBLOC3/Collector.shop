@@ -81,6 +81,13 @@ class ChatApiTest {
 
         mockMvc.perform(post("/chat/conversations")
                         .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken("cookie-token", "different-header-token"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/chat/conversations")
+                        .with(user(buyerId, "ACHETEUR"))
                         .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -217,10 +224,13 @@ class ChatApiTest {
     }
 
     private static RequestPostProcessor csrfToken() {
-        String token = "test-csrf-token";
+        return csrfToken("test-csrf-token", "test-csrf-token");
+    }
+
+    private static RequestPostProcessor csrfToken(String cookieValue, String headerValue) {
         return request -> {
-            request.setCookies(new Cookie("XSRF-TOKEN", token));
-            request.addHeader("X-XSRF-TOKEN", token);
+            request.setCookies(new Cookie("XSRF-TOKEN", cookieValue));
+            request.addHeader("X-XSRF-TOKEN", headerValue);
             return request;
         };
     }
