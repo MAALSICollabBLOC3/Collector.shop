@@ -36,6 +36,14 @@ class PiiDetectorTest {
     }
 
     @Test
+    void detecteUnNumeroDitAvecDesTiretsEtDesNombresComposes() {
+        assertTrue(detector.detect("zéro-six-douze-trois-quatre-cinq-six-sept-huit-neuf")
+                .contains(PiiType.PHONE));
+        assertTrue(detector.detect("un deux trois quatre cinq six sept huit neuf")
+                .contains(PiiType.PHONE));
+    }
+
+    @Test
     void neBloquePasUnMessageSansCoordonnees() {
         assertTrue(detector.detect("Bonjour, l'article est disponible. Le prix est de 189,90 euros.")
                 .isEmpty());

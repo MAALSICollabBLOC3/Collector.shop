@@ -364,6 +364,13 @@ Write-Ok 'Calico et addons metrics-server/dashboard prêts'
 # =============================================================================
 #  4. Secrets (docker/.env)
 # =============================================================================
+function New-StrongSecret {
+    $octets = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($octets) } finally { $rng.Dispose() }
+    -join ($octets | ForEach-Object { $_.ToString('x2') })
+}
+
 Write-Etape '4/8 Secrets'
 $envFile = Join-Path $RepoRoot 'docker/.env'
 if (Test-Path $envFile) {
@@ -378,7 +385,7 @@ if (Test-Path $envFile) {
     )) {
         $match = [regex]::Match($contenu, "(?m)^$nom=(.*)$")
         if (-not $match.Success -or $match.Groups[1].Value.Trim().Length -lt 32 -or $match.Groups[1].Value.Trim().StartsWith('change-me')) {
-            $secret = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+            $secret = New-StrongSecret
             if ($match.Success) {
                 $contenu = [regex]::Replace($contenu, "(?m)^$nom=.*$", "$nom=$secret")
             } else {
@@ -394,10 +401,10 @@ if (Test-Path $envFile) {
     $exemple = Get-Content (Join-Path $RepoRoot 'docker/.env.example') -Raw
     $contenu = [regex]::Replace($exemple, 'change-me[A-Za-z0-9-]*', {
         param($m)
-        -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+        New-StrongSecret
     })
     [IO.File]::WriteAllText($envFile, $contenu, (New-Object Text.UTF8Encoding($false)))
-    Write-Ok 'docker/.env créé avec des secrets aléatoires (48 caractères, jamais commité)'
+    Write-Ok 'docker/.env créé avec des secrets cryptographiquement aléatoires (64 caractères, jamais commité)'
 }
 
 # =============================================================================
@@ -422,7 +429,7 @@ if ($SansMonitoring) {
     # (le Makefile conserve le secret existant si la variable est vide).
     kubectl -n monitoring get secret grafana-admin *> $null
     if ($LASTEXITCODE -ne 0) {
-        $env:GRAFANA_ADMIN_PASSWORD = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 20 | ForEach-Object { [char]$_ })
+        $env:GRAFANA_ADMIN_PASSWORD = New-StrongSecret
     } else {
         Remove-Item Env:GRAFANA_ADMIN_PASSWORD -ErrorAction SilentlyContinue
     }

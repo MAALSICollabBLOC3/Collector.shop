@@ -38,6 +38,7 @@ export class Chat {
       if (articleId) this.demarrerConversation(articleId);
     });
 
+    // Rafraîchit l'historique actif et les badges des conversations non sélectionnées.
     interval(7000).pipe(
       switchMap(() => {
         const conversation = this.selection();
@@ -47,6 +48,14 @@ export class Chat {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((page) => {
       if (page) this.messages.set(page.messages);
+    });
+
+    interval(15000).pipe(
+      switchMap(() => this.api.conversations()),
+      catchError(() => of(null)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((items) => {
+      if (items) this.conversations.set(items);
     });
   }
 

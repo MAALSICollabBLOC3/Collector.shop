@@ -25,6 +25,7 @@ public class PiiDetector {
             "(?<![\\p{L}\\d])(?:(?:\\+|00)\\s*)?\\d(?:[\\s()./-]*\\d){7,14}(?![\\p{L}\\d])");
     private static final String NUMBER_WORDS =
             "quatre-vingts?|dix-sept|dix-huit|dix-neuf|quatorze|quinze|seize|treize|douze|onze|soixante|cinquante|quarante|trente|vingt|dix|zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf";
+    private static final Pattern SPOKEN_NUMBER_TOKEN = Pattern.compile("(?i)dix-sept|dix-huit|dix-neuf|quatre-vingts?|[a-z]+");
     private static final Pattern SPOKEN_NUMBER_SEQUENCE = Pattern.compile(
             "(?i)(?:\\b(?:" + NUMBER_WORDS + ")\\b(?:[\\s,./-]+|$)){7,}");
     private static final Map<String, String> SPOKEN_DIGITS = spokenDigits();
@@ -68,8 +69,9 @@ public class PiiDetector {
         StringBuffer digits = new StringBuffer();
         while (spoken.find()) {
             StringBuilder replacement = new StringBuilder();
-            for (String word : spoken.group().trim().split("[\\s,./]+")) {
-                replacement.append(SPOKEN_DIGITS.getOrDefault(word, ""));
+            Matcher tokens = SPOKEN_NUMBER_TOKEN.matcher(spoken.group());
+            while (tokens.find()) {
+                replacement.append(SPOKEN_DIGITS.getOrDefault(tokens.group().toLowerCase(Locale.ROOT), ""));
             }
             spoken.appendReplacement(digits, Matcher.quoteReplacement(replacement.toString()));
         }
