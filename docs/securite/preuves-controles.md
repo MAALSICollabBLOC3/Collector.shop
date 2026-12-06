@@ -18,7 +18,7 @@ Ce document associe chaque contrôle à son emplacement de code, son test et sa 
 |---|---|---|
 | TLS local | cert-manager et CA locale dans `k8s/securite/` | `kubectl get certificate`, `cmctl status certificate`, smoke test HTTPS sur Minikube |
 | Point d'entrée et middlewares | chart Traefik, Ingress et Middlewares | rendu Helm/Kustomize + tests statiques + smoke test HTTP |
-| Accès réseau | `k8s/securite/network-policies.yaml`, Calico | rendu Kustomize et inspection runtime des flux depuis pods autorisés / interdits |
+| Accès réseau ingress/egress | `k8s/securite/network-policies.yaml`, Calico | `scripts/test-k8s-security.sh` + `scripts/smoke-test-k8s-egress.sh` : DNS, JWKS, API Kubernetes, PostgreSQL, ports interdits et egress Internet ; rendu Kustomize |
 | Durcissement Clients/Catalogue | UID 10001, non-root, read-only rootfs, seccomp, capabilities supprimées | test statique YAML/Dockerfile, puis `kubectl get pod -o yaml` en runtime |
 | Secrets | `.env` local, Secrets Kubernetes et GitHub Actions Secrets | Gitleaks sur l'historique complet ; revue des paramètres et rotation en cas d'exposition |
 
@@ -48,10 +48,12 @@ Les résultats de scan sont publiés dans GitHub Security lorsque le workflow le
 bash scripts/test-k8s-security.sh
 kubectl kustomize k8s/securite
 kubectl kustomize k8s/app
+bash -n scripts/smoke-test-k8s-egress.sh
 
 # Sur Minikube réellement déployé (après export de la CA)
 make -C k8s/securite export-ca
 bash scripts/smoke-test-k8s.sh
+bash scripts/smoke-test-k8s-egress.sh
 ```
 
 ## Limites des preuves
