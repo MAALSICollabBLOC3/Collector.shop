@@ -43,14 +43,13 @@ spec:
           ports:
             - name: postgres
               containerPort: 5432
+          # Secrets explicitement sélectionnés : ne pas injecter les clés partenaires/Chat dans PostgreSQL.
           env:
             - name: POSTGRES_DB
               value: postgres
             # Sous-dossier : évite le conflit avec un éventuel lost+found du volume
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
-          # Secrets explicitement sélectionnés : ne pas injecter les clés partenaires/Chat dans PostgreSQL.
-          env:
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:

@@ -8,6 +8,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -51,7 +52,7 @@ public class PiiDetector {
     private static String normalize(String value) {
         String normalized = Normalizer.normalize(value, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "")
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
 
         normalized = normalized.replaceAll(
                 "(?i)\\s*(?:\\[at\\]|\\(at\\)|\\{at\\}|arobase|arobaze)\\s*", "@");
@@ -67,7 +68,7 @@ public class PiiDetector {
         StringBuffer digits = new StringBuffer();
         while (spoken.find()) {
             StringBuilder replacement = new StringBuilder();
-            for (String word : spoken.group().trim().split("[\\s,./-]+")) {
+            for (String word : spoken.group().trim().split("[\\s,./]+")) {
                 replacement.append(SPOKEN_DIGITS.getOrDefault(word, ""));
             }
             spoken.appendReplacement(digits, Matcher.quoteReplacement(replacement.toString()));
@@ -96,16 +97,16 @@ public class PiiDetector {
         values.put("quatorze", "14");
         values.put("quinze", "15");
         values.put("seize", "16");
-        values.put("dixsept", "17");
-        values.put("dixhuit", "18");
-        values.put("dixneuf", "19");
+        values.put("dix-sept", "17");
+        values.put("dix-huit", "18");
+        values.put("dix-neuf", "19");
         values.put("vingt", "20");
         values.put("trente", "30");
         values.put("quarante", "40");
         values.put("cinquante", "50");
         values.put("soixante", "60");
-        values.put("quatrevingt", "80");
-        values.put("quatrevingts", "80");
+        values.put("quatre-vingt", "80");
+        values.put("quatre-vingts", "80");
         return Map.copyOf(values);
     }
 }
