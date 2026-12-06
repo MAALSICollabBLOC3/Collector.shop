@@ -30,7 +30,7 @@ class KeycloakRoleConverterTest {
 
     @Test
     void retourneUneListeVideQuandLesRolesRealmSontAbsentsOuInvalides() {
-        Jwt withoutRealmAccess = Jwt.withTokenValue("token").header("alg", "none").build();
+        Jwt withoutRealmAccess = Jwt.withTokenValue("token").header("alg", "none").claim("sub", "user-1").build();
         Jwt withoutRoles = Jwt.withTokenValue("token")
                 .header("alg", "none")
                 .claim("realm_access", Map.of("other", "value"))

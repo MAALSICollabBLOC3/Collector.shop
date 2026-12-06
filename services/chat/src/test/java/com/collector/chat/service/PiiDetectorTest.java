@@ -46,7 +46,7 @@ class PiiDetectorTest {
     @Test
     void traiteUneSequenceTresLongueSansDebordementDePile() {
         String sequence = "dix-sept ".repeat(1500);
-        assertTrue(detector.detect(sequence).contains(PiiType.PHONE));
+        assertTrue(detector.detect(sequence).isEmpty(), "Une séquence bien trop longue ne doit pas être classée comme un numéro valide.");
     }
 
     @Test
