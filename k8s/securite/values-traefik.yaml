@@ -3,18 +3,22 @@ deployment:
   enabled: true
   kind: Deployment
   replicas: 1
+
 api:
   dashboard: false
   insecure: false
+
 ingressRoute:
   dashboard:
     enabled: false
   healthcheck:
     enabled: false
+
 ingressClass:
   enabled: true
   isDefaultClass: false
   name: traefik
+
 providers:
   kubernetesCRD:
     enabled: true
@@ -25,10 +29,12 @@ providers:
     namespaces: [collector]
     publishedService:
       enabled: true
+
 service:
   enabled: true
   spec:
     type: LoadBalancer
+
 ports:
   traefik:
     expose:
@@ -45,12 +51,14 @@ ports:
   websecure:
     expose:
       default: true
-    tls:
-      enabled: true
+    http:
+      tls:
+        enabled: true
   metrics:
     enabled: true
     expose:
       default: false
+
 metrics:
   prometheus:
     entryPoint: metrics
@@ -68,17 +76,20 @@ metrics:
       scrapeTimeout: 10s
       namespaceSelector:
         matchNames: [traefik]
+
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
     drop: [ALL]
   readOnlyRootFilesystem: true
+
 podSecurityContext:
   runAsGroup: 65532
   runAsNonRoot: true
   runAsUser: 65532
   seccompProfile:
     type: RuntimeDefault
+
 resources:
   requests:
     cpu: 100m
@@ -86,6 +97,6 @@ resources:
   limits:
     cpu: 500m
     memory: 512Mi
-logs:
-  general:
-    level: INFO
+
+log:
+  level: INFO
