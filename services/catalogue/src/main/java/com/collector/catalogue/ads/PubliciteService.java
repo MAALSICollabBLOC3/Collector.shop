@@ -25,6 +25,8 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class PubliciteService {
 
+    private static final int LIMITE_MAX_ANNONCES = 10;
+
     private final ArticleRepository articles;
     private final JetonAudienceVerifier jetons;
     private final String partenaireAutorise;
@@ -48,7 +50,10 @@ public class PubliciteService {
             String partenaire, String cle, String jetonAudience, int limite) {
         verifierPartenaire(partenaire, cle);
         Set<String> interets = jetons.verifier(jetonAudience);
-        var pagination = PageRequest.of(0, limite, Sort.by(Sort.Direction.DESC, "creeLe"));
+        // Défense en profondeur : l'API est bornée à 1..10, et le service
+        // applique lui aussi une limite avant toute pagination.
+        int nombreAnnonces = Math.max(1, Math.min(limite, LIMITE_MAX_ANNONCES));
+        var pagination = PageRequest.of(0, nombreAnnonces, Sort.by(Sort.Direction.DESC, "creeLe"));
         LinkedHashMap<UUID, PubliciteAnnonceResponse> selection = new LinkedHashMap<>();
 
         // Un jeton signé ne suffit pas : il doit contenir au moins une catégorie et
@@ -61,11 +66,13 @@ public class PubliciteService {
 
         // Complète avec des annonces contextuelles si aucune catégorie ne correspond
         // ou si le nombre d'articles ciblés est inférieur à la taille demandée.
-        if (selection.size() < limite) {
+        if (selection.size() < nombreAnnonces) {
+            // Fenêtre fixe bornée : assez de candidats pour dédupliquer les annonces
+            // déjà ciblées sans additionner la taille contrôlée par l'appelant.
             articles.findByStatut(StatutArticle.EN_VENTE, PageRequest.of(0,
-                            limite + selection.size(), Sort.by(Sort.Direction.DESC, "creeLe")))
+                            LIMITE_MAX_ANNONCES, Sort.by(Sort.Direction.DESC, "creeLe")))
                     .forEach(article -> {
-                        if (selection.size() < limite) {
+                        if (selection.size() < nombreAnnonces) {
                             selection.putIfAbsent(article.getId(), versAnnonce(article));
                         }
                     });
