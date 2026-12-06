@@ -71,7 +71,7 @@ apply: secrets config
 ## Attend les déploiements et StatefulSet applicatifs
 wait:
 	$(KUBECTL) rollout status statefulset/postgres --timeout=$(WAIT_TIMEOUT)
-	for d in keycloak clients gateway frontend; do
+	for d in keycloak clients catalogue gateway frontend; do
 		$(KUBECTL) rollout status deployment/$$d --timeout=$(WAIT_TIMEOUT)
 	done
 

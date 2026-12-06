@@ -18,7 +18,7 @@ La cible orchestre dans l'ordre :
 4. création de la CA locale, du ClusterIssuer CA et du certificat TLS ;
 5. application des NetworkPolicies et middlewares Traefik ;
 6. déploiement de Spring Cloud Gateway depuis le chart Helm maison ;
-7. déploiement de PostgreSQL, Keycloak, clients et frontend.
+7. déploiement de PostgreSQL, Keycloak, clients, catalogue et frontend.
 
 Démarrer ensuite `minikube tunnel` dans un terminal séparé si le système le requiert. Sous Windows, utiliser `scripts/k8s-up.ps1`, qui gère le tunnel et les port-forwards.
 
@@ -67,7 +67,7 @@ Les paramètres versionnés se trouvent dans `k8s/securite/values-cert-manager.y
 
 ## Sécurité réseau et routes
 
-Calico permet d'appliquer les NetworkPolicies : l'entrée de la Gateway, du frontend et de Keycloak est limitée aux pods Traefik ; les services métier n'acceptent que la Gateway ; PostgreSQL n'accepte que clients et Keycloak. Prometheus accède aux endpoints métriques nécessaires.
+Calico permet d'appliquer les NetworkPolicies : l'entrée de la Gateway, du frontend et de Keycloak est limitée aux pods Traefik ; les services clients et catalogue n'acceptent que la Gateway et le scrape Prometheus ; PostgreSQL n'accepte que clients et Keycloak. Prometheus accède aux endpoints métriques nécessaires.
 
 Les Ingress ne créent pas de route pour `/admin`, `/actuator/**` ou le dashboard Traefik. Les routes API restent explicites dans Spring Cloud Gateway. La gateway vérifie le JWT avec l'issuer public HTTPS et le JWKS interne de Keycloak.
 

@@ -15,10 +15,13 @@ resources:
   - postgres.yaml
   - keycloak.yaml
   - clients.yaml
+  - catalogue.yaml
   - frontend.yaml
 
 images:
   - name: ghcr.io/maalsicollabbloc3/collector-clients
+    newTag: 7bbbe88
+  - name: ghcr.io/maalsicollabbloc3/collector-catalogue
     newTag: 7bbbe88
   - name: ghcr.io/maalsicollabbloc3/collector-frontend
     newTag: 7bbbe88

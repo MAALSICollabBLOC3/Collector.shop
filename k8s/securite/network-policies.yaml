@@ -109,6 +109,15 @@ spec:
           port: 8081
         - protocol: TCP
           port: 8082
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8082
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

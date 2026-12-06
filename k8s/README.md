@@ -18,7 +18,7 @@ Gateway Spring (namespace collector, ClusterIP)
   /api/catalogue/** -> catalogue:8082
   JWT : issuer public HTTPS, JWKS Keycloak interne
 
-PostgreSQL, Keycloak, clients, frontend restent internes au cluster.
+PostgreSQL, Keycloak, clients, catalogue et frontend restent internes au cluster.
 Prometheus collecte les métriques par ServiceMonitor.
 ```
 
@@ -51,7 +51,7 @@ cp docker/.env.example docker/.env
 make -C k8s/app deploy
 ```
 
-Cette cible installe Calico si Minikube n'existe pas, puis cert-manager, Traefik, le certificat, les NetworkPolicies et le chart Gateway avant de déployer PostgreSQL, Keycloak, clients et frontend. Démarrer `minikube tunnel` dans un terminal séparé si le système le requiert.
+Cette cible installe Calico si Minikube n'existe pas, puis cert-manager, Traefik, le certificat, les NetworkPolicies et le chart Gateway avant de déployer PostgreSQL, Keycloak, clients, catalogue et frontend. Démarrer `minikube tunnel` dans un terminal séparé si le système le requiert.
 
 La stack de monitoring s'installe ensuite avec `./scripts/deploy-monitoring.sh`. Les ServiceMonitors de Traefik et de la Gateway sont activés après la création du CRD par Prometheus Operator.
 
