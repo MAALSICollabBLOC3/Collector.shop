@@ -2,6 +2,7 @@ package com.collector.chat.catalogue;
 
 import com.collector.chat.exception.ArticleUnavailableException;
 import com.collector.chat.exception.CatalogueUnavailableException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
@@ -16,6 +17,7 @@ public class CatalogueParticipantsClient {
     private final RestClient restClient;
     private final String internalToken;
 
+    @Autowired
     public CatalogueParticipantsClient(
             @Value("${chat.catalogue-url}") String catalogueUrl,
             @Value("${chat.catalogue-internal-token:}") String internalToken) {
