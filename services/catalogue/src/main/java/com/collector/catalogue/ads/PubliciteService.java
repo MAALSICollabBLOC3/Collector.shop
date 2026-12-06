@@ -48,16 +48,16 @@ public class PubliciteService {
             String partenaire, String cle, String jetonAudience, int limite) {
         verifierPartenaire(partenaire, cle);
         Set<String> interets = jetons.verifier(jetonAudience);
-        boolean personnalise = false;
-
         var pagination = PageRequest.of(0, limite, Sort.by(Sort.Direction.DESC, "creeLe"));
         LinkedHashMap<UUID, PubliciteAnnonceResponse> selection = new LinkedHashMap<>();
 
-        if (personnalise) {
+        // Un jeton signé ne suffit pas : il doit contenir au moins une catégorie et
+        // au moins un article encore en vente doit correspondre pour être personnalisé.
+        if (!interets.isEmpty()) {
             articles.findByStatutAndCategorieCodeIn(StatutArticle.EN_VENTE, interets, pagination)
                     .forEach(article -> selection.put(article.getId(), versAnnonce(article)));
-            personnalise = !selection.isEmpty();
         }
+        boolean personnalise = !selection.isEmpty();
 
         // Complète avec des annonces contextuelles si aucune catégorie ne correspond
         // ou si le nombre d'articles ciblés est inférieur à la taille demandée.
