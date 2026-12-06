@@ -28,9 +28,12 @@ jobs:
       - name: Générer docker/.env
         run: |
           gen() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24; }
+          gen_secret() { openssl rand -hex 32; }
           sed -e "s/change-me-postgres/$(gen)/" -e "s/change-me-keycloak-db/$(gen)/" \
               -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-catalogue-db/$(gen)/" \
               -e "s/change-me-keycloak-admin/$(gen)/" \
+              -e "s/change-me-publicite-token-secret-32-chars-minimum/$(gen_secret)/" \
+              -e "s/change-me-publicite-partner-api-key-32-chars/$(gen_secret)/" \
               docker/.env.example > docker/.env
 
       # --pull : toujours partir de la dernière version des images de base

@@ -28,16 +28,18 @@ export class Profil {
   });
 
   protected readonly interetsChoisis = signal<ReadonlySet<string>>(new Set());
+  protected readonly consentementPubliciteChoisi = signal(false);
 
   protected readonly etatProfil = signal<Etat>(null);
   protected readonly etatInterets = signal<Etat>(null);
+  protected readonly etatConsentementPublicite = signal<Etat>(null);
   protected readonly envoiEnCours = signal(false);
 
   constructor() {
     if (!this.store.profil()) {
       this.store.charger();
     }
-    // Remplit le formulaire quand le profil arrive (ou change)
+    // Remplit les contrôles quand le profil arrive (ou change).
     effect(() => {
       const profil = this.store.profil();
       if (profil) {
@@ -48,6 +50,7 @@ export class Profil {
           langue: profil.langue,
         });
         this.interetsChoisis.set(new Set(profil.interets));
+        this.consentementPubliciteChoisi.set(profil.consentementPublicite);
       }
     });
   }
@@ -89,6 +92,27 @@ export class Profil {
     this.store.modifierInterets([...this.interetsChoisis()]).subscribe({
       next: () => this.terminer(this.etatInterets, "Centres d'intérêt enregistrés."),
       error: (e: HttpErrorResponse) => this.echouer(this.etatInterets, e),
+    });
+  }
+
+  protected basculerConsentementPublicite(autorise: boolean): void {
+    this.consentementPubliciteChoisi.set(autorise);
+  }
+
+  protected enregistrerConsentementPublicite(): void {
+    this.etatConsentementPublicite.set(null);
+    this.envoiEnCours.set(true);
+    this.store.modifierConsentementPublicite(this.consentementPubliciteChoisi()).subscribe({
+      next: (profil) => {
+        this.consentementPubliciteChoisi.set(profil.consentementPublicite);
+        this.terminer(
+          this.etatConsentementPublicite,
+          profil.consentementPublicite
+            ? 'Votre consentement est enregistré. Vous pouvez le retirer à tout moment.'
+            : 'Votre consentement a été retiré.',
+        );
+      },
+      error: (e: HttpErrorResponse) => this.echouer(this.etatConsentementPublicite, e),
     });
   }
 

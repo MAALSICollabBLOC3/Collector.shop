@@ -28,20 +28,13 @@ public class SecurityConfig {
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
         http
-                // CSRF désactivé volontairement : l'API n'utilise pas de cookie de session,
-                // le token est envoyé dans l'en-tête Authorization (un site tiers ne peut pas
-                // l'ajouter à une requête). Le réactiver ferait refuser (403) tous les PUT du front.
-                // Alerte CodeQL « Disabled Spring CSRF protection » = faux positif pour ce cas.
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
-                // Le CORS est traité avant l'authentification, sinon les requêtes
-                // "preflight" du navigateur (sans token) seraient rejetées.
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
-                        // Métriques lues par Prometheus depuis le cluster. Ne pas exposer à
-                        // Internet : l'Ingress ne doit router que /api/** vers la gateway.
                         .pathMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
-                        // Exigence du sujet : le catalogue est consultable sans compte (service à venir)
+                        // L'API partenaire est protégée par X-Partner-Key côté catalogue.
+                        .pathMatchers(HttpMethod.GET, "/api/publicite/partenaires/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/catalogue/**").permitAll()
                         .pathMatchers("/api/**").authenticated()
                         .anyExchange().denyAll())
@@ -56,7 +49,6 @@ public class SecurityConfig {
         config.setAllowedOrigins(origines);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
-        // Le token voyage dans l'en-tête Authorization, pas dans un cookie
         config.setAllowCredentials(false);
         config.setMaxAge(Duration.ofHours(1));
 

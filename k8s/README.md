@@ -132,6 +132,12 @@ curl -I https://collector.localhost
 
 Le fichier `collector-local-ca.crt` est ignoré par Git. Il est généré depuis le Secret cert-manager. La clé privée de la CA reste dans le Secret Kubernetes `cert-manager/collector-local-ca` et n'est jamais exportée.
 
+## Publicité ciblée et intégration des partenaires
+
+Le service de publicité ciblée utilise un consentement explicite (désactivé par défaut), un jeton d'audience de 10 minutes contenant uniquement les codes de catégories consentis et une clé API partenaire conservée côté serveur. Les secrets `PUBLICITE_TOKEN_SECRET` et `PUBLICITE_PARTNER_API_KEY` sont générés automatiquement par `scripts/k8s-up.ps1` et chargés dans `collector-secrets`. L'API partenaire ne doit jamais être appelée depuis du JavaScript contenant la clé serveur.
+
+La procédure d'intégration, les en-têtes HTTP et les scénarios de vérification figurent dans [docs/publicite-ciblee.md](../docs/publicite-ciblee.md).
+
 ## Versions et composants
 
 | Composant | Chart / version épinglée | Namespace |

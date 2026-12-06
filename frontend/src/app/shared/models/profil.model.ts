@@ -10,6 +10,14 @@ export interface Profil {
   roles: string[];
   estVendeur: boolean;
   dateInscription: string;
+  consentementPublicite: boolean;
+  dateConsentementPublicite: string | null;
+}
+
+/** Jeton d'audience éphémère remis à l'intégration partenaire après consentement. */
+export interface JetonPublicite {
+  jeton: string;
+  expireLe: string;
 }
 
 export interface ModifierProfil {

@@ -37,6 +37,12 @@ data:
                     - Path=/api/catalogue/**
                   filters:
                     - StripPrefix=1
+                - id: publicite-partenaires
+                  uri: {{ .Values.security.services.catalogue | quote }}
+                  predicates:
+                    - Path=/api/publicite/partenaires/**
+                  filters:
+                    - StripPrefix=1
               default-filters:
                 - RemoveResponseHeader=Server
                 - RemoveResponseHeader=X-Powered-By

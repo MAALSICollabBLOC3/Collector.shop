@@ -19,6 +19,13 @@ UTILISATEUR="${UTILISATEUR:-acheteur@collector.test}"
 MOT_DE_PASSE="${MOT_DE_PASSE:-Acheteur#2026}"
 VENDEUR="${VENDEUR:-vendeur@collector.test}"
 MOT_DE_PASSE_VENDEUR="${MOT_DE_PASSE_VENDEUR:-Vendeur#2026!}"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${ENV_FILE:-$REPO_DIR/docker/.env}"
+PARTENAIRE_ID="${PUBLICITE_PARTNER_ID:-collector-demo}"
+PARTENAIRE_CLE="${PUBLICITE_PARTNER_API_KEY:-}"
+if [ -z "$PARTENAIRE_CLE" ] && [ -f "$ENV_FILE" ]; then
+  PARTENAIRE_CLE="$(sed -n 's/^PUBLICITE_PARTNER_API_KEY=//p' "$ENV_FILE" | tail -n 1)"
+fi
 # Délai max par appel : large, car juste après le démarrage (et sur les machines
 # de la CI, plus lentes) les premiers appels peuvent prendre plusieurs secondes.
 DELAI="${DELAI:-30}"
@@ -99,6 +106,8 @@ else
   verifier "Pseudo contenant un email : refusé" "400" \
     "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
         -d '{"pseudo":"pirate@mail.fr","langue":"fr"}' "$GATEWAY_URL/api/clients/me")"
+  verifier "Sans consentement : jeton publicitaire refusé" "403" \
+    "$(code_http -X POST "${AUTH[@]}" "$GATEWAY_URL/api/clients/me/jeton-publicite")"
 fi
 
 # -----------------------------------------------------------------------------
@@ -130,15 +139,59 @@ else
     ok "Article mis en vente par le vendeur"
     verifier "Article visible sans compte" "Air Jordan 1 (test de bout en bout)" \
       "$(curl -s --max-time "$DELAI" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID" | jq -r '.titre // empty')"
-    verifier "Article retiré par son vendeur" "204" \
-      "$(code_http -X DELETE "${AUTH_V[@]}" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID")"
-    verifier "Article retiré : plus visible du public" "404" \
-      "$(code_http "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID")"
   fi
   verifier "Annonce avec un numéro de téléphone : refusée" "400" \
     "$(code_http -X POST "${AUTH_V[@]}" -H 'Content-Type: application/json' \
         -d '{"titre":"Air Max","description":"Appelez le 06 12 34 56 78","prixCentimes":1000,"categorie":"baskets","etat":"NEUF"}' \
         "$GATEWAY_URL/api/catalogue/articles")"
+  if [ -z "$PARTENAIRE_CLE" ]; then
+    echec "Clé partenaire PUBLICITE_PARTNER_API_KEY absente du fichier .env"
+  else
+    verifier "Centres d'intérêt préparés pour le ciblage" "200" \
+      "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
+          -d '{"interets":["baskets"]}' "$GATEWAY_URL/api/clients/me/interets")"
+    verifier "Consentement publicitaire enregistré explicitement" "200" \
+      "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
+          -d '{"autorise":true}' "$GATEWAY_URL/api/clients/me/consentement-publicite")"
+
+    JETON_AUDIENCE="$(curl -s --max-time "$DELAI" -X POST "${AUTH[@]}" \
+      "$GATEWAY_URL/api/clients/me/jeton-publicite" | jq -r '.jeton // empty')"
+    if [ -z "$JETON_AUDIENCE" ]; then
+      echec "Jeton d'audience créé après consentement"
+    else
+      ok "Jeton d'audience créé après consentement"
+      REPONSE_PUB="$(curl -s --max-time "$DELAI" \
+        -H "X-Partner-Key: $PARTENAIRE_CLE" \
+        -H "X-Collector-Audience-Token: $JETON_AUDIENCE" \
+        "$GATEWAY_URL/api/publicite/partenaires/$PARTENAIRE_ID/annonces?limite=3")"
+      verifier "Le partenaire reçoit des annonces ciblées" "CENTRES_INTERET" \
+        "$(jq -r '.modeCiblage // empty' <<<"$REPONSE_PUB")"
+      verifier "L'article mis en vente est proposé au partenaire" "$ARTICLE_ID" \
+        "$(jq -r --arg id "$ARTICLE_ID" '.annonces[]? | select(.articleId == $id) | .articleId' <<<"$REPONSE_PUB" | head -n 1)"
+      if curl -s -D - -o /dev/null --max-time "$DELAI" \
+        -H "X-Partner-Key: $PARTENAIRE_CLE" \
+        -H "X-Collector-Audience-Token: $JETON_AUDIENCE" \
+        "$GATEWAY_URL/api/publicite/partenaires/$PARTENAIRE_ID/annonces?limite=3" | grep -qi '^cache-control:.*no-store'; then
+        ok "Réponse partenaire non mise en cache"
+      else
+        echec "Réponse partenaire sans no-store"
+      fi
+    fi
+
+    verifier "Retrait du consentement publicitaire" "200" \
+      "$(code_http -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' \
+          -d '{"autorise":false}' "$GATEWAY_URL/api/clients/me/consentement-publicite")"
+    verifier "Après retrait : nouveau jeton refusé" "403" \
+      "$(code_http -X POST "${AUTH[@]}" "$GATEWAY_URL/api/clients/me/jeton-publicite")"
+  fi
+
+  if [ -n "${ARTICLE_ID:-}" ]; then
+    verifier "Article retiré par son vendeur" "204" \
+      "$(code_http -X DELETE "${AUTH_V[@]}" "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID")"
+    verifier "Article retiré : plus visible du public" "404" \
+      "$(code_http "$GATEWAY_URL/api/catalogue/articles/$ARTICLE_ID")"
+  fi
+
 fi
 
 # -----------------------------------------------------------------------------

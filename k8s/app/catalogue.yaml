@@ -52,6 +52,20 @@ spec:
                 secretKeyRef:
                   name: collector-secrets
                   key: CATALOGUE_DB_PASSWORD
+            - name: PUBLICITE_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: PUBLICITE_TOKEN_SECRET
+            - name: PUBLICITE_PARTNER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: PUBLICITE_PARTNER_API_KEY
+            - name: PUBLICITE_PARTNER_ID
+              value: collector-demo
+            - name: PUBLICITE_FRONTEND_URL
+              value: https://collector.localhost
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
           # L'image exécute USER collector (voir services/catalogue/Dockerfile).

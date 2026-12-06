@@ -18,6 +18,8 @@ const PROFIL: Profil = {
   roles: ['ACHETEUR', 'VENDEUR'],
   estVendeur: true,
   dateInscription: '2026-12-01T10:00:00Z',
+  consentementPublicite: false,
+  dateConsentementPublicite: null,
 };
 
 describe('Vendre', () => {

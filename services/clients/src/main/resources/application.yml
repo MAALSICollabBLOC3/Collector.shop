@@ -35,6 +35,9 @@ spring:
           # où récupérer les clés publiques pour vérifier la signature
           jwk-set-uri: http://localhost:8180/realms/collector/protocol/openid-connect/certs
 
+publicite:
+  token-secret: ${PUBLICITE_TOKEN_SECRET:}
+
 management:
   endpoints:
     web:
