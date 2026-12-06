@@ -117,5 +117,6 @@ contient k8s/securite/network-policies.yaml "port: 8083" "Traefik autorisé à j
 section_contient k8s/securite/network-policies.yaml catalogue-ingress "app.kubernetes.io/name: chat" "Catalogue autorise le pod Chat sur le port interne"
 section_contient k8s/securite/network-policies.yaml keycloak-ingress "app.kubernetes.io/name: chat" "Keycloak autorise le pod Chat pour le JWKS"
 section_contient k8s/securite/network-policies.yaml traefik-backend-egress "app.kubernetes.io/name: chat" "Traefik peut joindre le backend Chat"
+section_contient k8s/securite/network-policies.yaml traefik-backend-egress "port: 8083" "Traefik autorisé sur le port HTTP Chat 8083"
 contient k8s/app/chat.yaml "app.kubernetes.io/part-of: collector-shop" "Service Chat sélectionnable par le ServiceMonitor"
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'
