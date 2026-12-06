@@ -54,6 +54,7 @@ done
 echo
 echo "2. Routes et authentification"
 assert_status "Profil Clients sans token refusé" "401" "$(http_code "$BASE_URL/api/clients/me" || true)"
+assert_status "Chat sans token refusé" "401" "$(http_code "$BASE_URL/api/chat/conversations" || true)"
 assert_status "Catalogue public disponible" "200" "$(http_code "$BASE_URL/api/catalogue/categories" || true)"
 assert_status "API partenaire publicite protégée par sa clé" "401" "$(http_code "$BASE_URL/api/publicite/partenaires/collector-demo/annonces" || true)"
 assert_status "Écriture Catalogue sans token refusée" "401" "$(http_code -X POST -H 'Content-Type: application/json' -d '{}' "$BASE_URL/api/catalogue/articles" || true)"

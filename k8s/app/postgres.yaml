@@ -1,5 +1,5 @@
 # =============================================================================
-#  PostgreSQL : une instance, une base par composant (keycloak, clients, catalogue)
+#  PostgreSQL : une instance, une base par composant (keycloak, clients, catalogue, chat)
 # =============================================================================
 #  StatefulSet + volume persistant : les données survivent au redémarrage du pod.
 #  Au PREMIER démarrage (volume vide), l'image exécute database/init/*.sh, monté
@@ -49,10 +49,38 @@ spec:
             # Sous-dossier : évite le conflit avec un éventuel lost+found du volume
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
-          # POSTGRES_USER, POSTGRES_PASSWORD, KEYCLOAK_DB_PASSWORD, CLIENTS_DB_PASSWORD, CATALOGUE_DB_PASSWORD
-          envFrom:
-            - secretRef:
-                name: collector-secrets
+          # Secrets explicitement sélectionnés : ne pas injecter les clés partenaires/Chat dans PostgreSQL.
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: POSTGRES_PASSWORD
+            - name: KEYCLOAK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: KEYCLOAK_DB_PASSWORD
+            - name: CLIENTS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CLIENTS_DB_PASSWORD
+            - name: CATALOGUE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CATALOGUE_DB_PASSWORD
+            - name: CHAT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CHAT_DB_PASSWORD
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

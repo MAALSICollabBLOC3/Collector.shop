@@ -59,6 +59,11 @@ spec:
                 secretKeyRef:
                   name: collector-secrets
                   key: CATALOGUE_DB_PASSWORD
+            - name: CHAT_CATALOGUE_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CHAT_CATALOGUE_INTERNAL_TOKEN
             - name: PUBLICITE_TOKEN_SECRET
               valueFrom:
                 secretKeyRef:

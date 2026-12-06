@@ -64,14 +64,14 @@ config: namespace
 	$(KUBECTL) create configmap postgres-init --from-file="$(REPO_ROOT)/database/init" --dry-run=client -o yaml | kubectl apply -f -
 	$(KUBECTL) create configmap keycloak-realm --from-file="$(REPO_ROOT)/keycloak/realm-export.json" --dry-run=client -o yaml | kubectl apply -f -
 
-## Applique PostgreSQL, Keycloak, Clients, Catalogue et frontend (routes gérées par Traefik)
+## Applique PostgreSQL, Keycloak, Clients, Catalogue, Chat et frontend (routes gérées par Traefik)
 apply: secrets config
 	kubectl apply -k $(APP_DIR)
 
 ## Attend les déploiements et StatefulSet applicatifs
 wait:
 	$(KUBECTL) rollout status statefulset/postgres --timeout=$(WAIT_TIMEOUT)
-	for d in keycloak clients catalogue frontend; do
+	for d in keycloak clients catalogue chat frontend; do
 		$(KUBECTL) rollout status deployment/$$d --timeout=$(WAIT_TIMEOUT)
 	done
 

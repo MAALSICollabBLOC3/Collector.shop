@@ -9,6 +9,7 @@ Navigateur -- HTTPS --> Traefik (namespace traefik)
   collector.localhost/                 -> frontend:8080
   collector.localhost/api/clients/**   -> clients:8081 (StripPrefix /api)
   collector.localhost/api/catalogue/** -> catalogue:8082 (StripPrefix /api)
+  collector.localhost/api/chat/**      -> chat:8083 (StripPrefix /api)
   auth.collector.localhost/realms et /resources -> keycloak:8080
 
 Traefik termine TLS (certificat cert-manager), applique headers, CORS,
@@ -18,7 +19,8 @@ Clients et Catalogue valident eux-mêmes les JWT Keycloak et les rôles.
 La Spring Cloud Gateway applicative n'est pas déployée sur Kubernetes ;
 elle reste utilisée dans Docker Compose et les tests associés.
 
-PostgreSQL, Keycloak, Clients, Catalogue et frontend restent internes au cluster.
+PostgreSQL, Keycloak, Clients, Catalogue, Chat et frontend restent internes au cluster.
+Le service Chat conserve les identifiants vendeur résolus côté Catalogue, jamais fournis par le navigateur.
 Prometheus collecte les métriques par ServiceMonitor.
 ```
 
@@ -156,7 +158,7 @@ Les versions et les paramètres sont suivis dans `k8s/securite/values-*.yaml`. A
 - Traefik route explicitement `/api/clients/**` et `/api/catalogue/**` vers les Services métier ; le préfixe `/api` est retiré. Aucun endpoint Actuator n'est publié.
 - Les middlewares appliquent HSTS, nosniff, anti-framing, Referrer-Policy, une CSP pour le frontend, le CORS restreint au frontend, une limite de débit et une taille maximale de corps sur l'API.
 - Clients et Catalogue vérifient les JWT et rôles ; la règle réseau autorise uniquement Traefik et Prometheus à joindre leurs ports HTTP. Keycloak est aussi accessible par les services métier pour la validation JWKS.
-- Calico est obligatoire pour l'application effective des NetworkPolicies. Les politiques filtrent l'entrée ; l'egress reste ouvert à ce stade.
+- Calico est obligatoire pour l'application effective des NetworkPolicies. Chat n'accepte les connexions que depuis Traefik/monitoring et sort uniquement vers DNS, PostgreSQL, Keycloak et Catalogue. Les règles egress globales des autres workloads sont détaillées dans la PR sécurité.
 - Les conteneurs Clients et Catalogue utilisent UID/GID 10001, `runAsNonRoot`, un filesystem racine en lecture seule, `seccompProfile: RuntimeDefault`, aucune élévation de privilèges et aucune capability Linux.
 
 ## Vérification d'accès API

@@ -27,6 +27,8 @@ absent k8s/securite/ingress.yaml "name: gateway" "Aucun Ingress ne cible un Serv
 
 contient k8s/securite/ingress.yaml "path: /api/clients" "Route /api/clients présente"
 contient k8s/securite/ingress.yaml "path: /api/catalogue" "Route /api/catalogue présente"
+contient k8s/securite/ingress.yaml "path: /api/chat" "Route /api/chat présente"
+contient k8s/securite/ingress.yaml "name: chat" "Backend Chat présent"
 contient k8s/securite/ingress.yaml "path: /api/publicite/partenaires" "Route API partenaire publicité présente"
 contient k8s/securite/ingress.yaml "name: clients" "Backend Clients présent"
 contient k8s/securite/ingress.yaml "name: catalogue" "Backend Catalogue présent"
@@ -44,12 +46,14 @@ absent k8s/securite/ingress.yaml "/dashboard" "Aucun dashboard Traefik publié"
 
 contient k8s/securite/network-policies.yaml "name: clients-ingress" "NetworkPolicy Clients dédiée"
 contient k8s/securite/network-policies.yaml "name: catalogue-ingress" "NetworkPolicy Catalogue dédiée"
+contient k8s/securite/network-policies.yaml "name: chat-ingress" "NetworkPolicy Chat ingress dédiée"
+contient k8s/securite/network-policies.yaml "name: chat-egress" "NetworkPolicy Chat egress dédiée"
 contient k8s/securite/network-policies.yaml "kubernetes.io/metadata.name: traefik" "Traefik autorisé comme entrée"
 contient k8s/securite/network-policies.yaml "kubernetes.io/metadata.name: monitoring" "Prometheus autorisé pour les métriques"
 absent k8s/securite/network-policies.yaml "name: gateway-ingress" "Ancienne NetworkPolicy Gateway supprimée"
 absent k8s/securite/network-policies.yaml "app.kubernetes.io/name: gateway" "Aucun pod Gateway autorisé par les policies"
 
-for fichier in k8s/app/clients.yaml k8s/app/catalogue.yaml; do
+for fichier in k8s/app/clients.yaml k8s/app/catalogue.yaml k8s/app/chat.yaml; do
   contient "$fichier" "runAsNonRoot: true" "$fichier : non-root activé"
   contient "$fichier" "runAsUser: 10001" "$fichier : UID non-root fixe"
   contient "$fichier" "readOnlyRootFilesystem: true" "$fichier : filesystem racine read-only"
@@ -60,7 +64,10 @@ for fichier in k8s/app/clients.yaml k8s/app/catalogue.yaml; do
 done
 contient services/clients/Dockerfile "USER 10001:10001" "Image Clients exécutée avec UID/GID numérique"
 contient services/catalogue/Dockerfile "USER 10001:10001" "Image Catalogue exécutée avec UID/GID numérique"
+contient services/chat/Dockerfile "USER 10001:10001" "Image Chat exécutée avec UID/GID numérique"
 contient k8s/app/clients.yaml "mountPath: /tmp" "Clients dispose d'un volume temporaire explicite"
 contient k8s/app/catalogue.yaml "mountPath: /tmp" "Catalogue dispose d'un volume temporaire explicite"
+contient k8s/app/chat.yaml "mountPath: /tmp" "Chat dispose d'un volume temporaire explicite"
+contient k8s/app/catalogue.yaml "CHAT_CATALOGUE_INTERNAL_TOKEN" "Catalogue utilise le secret interne partagé avec Chat"
 
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'
