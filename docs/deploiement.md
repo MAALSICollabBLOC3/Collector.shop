@@ -31,6 +31,7 @@ Démarrer ensuite `minikube tunnel` dans un terminal séparé si le système le 
 | Frontend | https://collector.localhost |
 | API Clients | https://collector.localhost/api/clients |
 | API Catalogue | https://collector.localhost/api/catalogue |
+| API partenaire publicité | https://collector.localhost/api/publicite/partenaires/{partenaire}/annonces |
 | Keycloak (OIDC) | https://auth.collector.localhost |
 
 Le dashboard Traefik n'est pas exposé. L'administration Keycloak `/admin` et les routes Actuator ne sont pas publiées.
@@ -70,6 +71,7 @@ Les paramètres versionnés se trouvent dans `k8s/securite/values-cert-manager.y
 Traefik route les chemins publics :
 - `/api/clients/**` vers le Service Kubernetes `clients:8081`, après retrait du préfixe `/api` ;
 - `/api/catalogue/**` vers `catalogue:8082`, après retrait du préfixe `/api` ;
+- `/api/publicite/partenaires/**` vers `catalogue:8082`, après retrait du préfixe `/api` ; cette route server-to-server vérifie la clé partenaire et le jeton d'audience ;
 - `/` vers le frontend ;
 - `/realms/**` et `/resources/**` sur l'hôte `auth.collector.localhost` vers Keycloak.
 
@@ -86,6 +88,7 @@ curl -I http://collector.localhost
 curl -I https://collector.localhost
 curl -i https://collector.localhost/api/clients/me
 curl -i https://collector.localhost/api/catalogue/categories
+curl -i https://collector.localhost/api/publicite/partenaires/collector-demo/annonces
 kubectl -n collector get ingress,networkpolicy,certificate
 kubectl -n traefik get pods,svc
 kubectl -n cert-manager get pods,clusterissuer,certificate

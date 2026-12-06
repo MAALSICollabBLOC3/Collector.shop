@@ -15,6 +15,7 @@ Navigateur
   ├── https://collector.localhost/                 → Traefik → frontend:8080
   ├── https://collector.localhost/api/clients/**   → Traefik → StripPrefix(/api) → clients:8081
   ├── https://collector.localhost/api/catalogue/** → Traefik → StripPrefix(/api) → catalogue:8082
+  ├── https://collector.localhost/api/publicite/partenaires/** → Traefik → StripPrefix(/api) → catalogue:8082
   └── https://auth.collector.localhost/realms/**   → Traefik → keycloak:8080
 
 Clients / Catalogue ── validation JWT + rôles ──→ Keycloak (JWKS interne)

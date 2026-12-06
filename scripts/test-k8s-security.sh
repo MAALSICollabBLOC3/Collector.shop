@@ -27,6 +27,7 @@ absent k8s/securite/ingress.yaml "name: gateway" "Aucun Ingress ne cible un Serv
 
 contient k8s/securite/ingress.yaml "path: /api/clients" "Route /api/clients présente"
 contient k8s/securite/ingress.yaml "path: /api/catalogue" "Route /api/catalogue présente"
+contient k8s/securite/ingress.yaml "path: /api/publicite/partenaires" "Route API partenaire publicité présente"
 contient k8s/securite/ingress.yaml "name: clients" "Backend Clients présent"
 contient k8s/securite/ingress.yaml "name: catalogue" "Backend Catalogue présent"
 contient k8s/securite/middlewares.yaml "name: api-strip-prefix" "Middleware StripPrefix déclaré"

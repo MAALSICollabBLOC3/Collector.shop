@@ -27,7 +27,7 @@ Les rôles Keycloak du claim `realm_access.roles` sont convertis en autorités S
 
 ## Routage selon l'environnement
 
-- **Kubernetes** : Traefik route `/api/clients/**` vers Clients et `/api/catalogue/**` vers Catalogue, après retrait du préfixe `/api`. Le middleware CORS n'autorise que `https://collector.localhost`. Les microservices valident eux-mêmes le JWT.
+- **Kubernetes** : Traefik route `/api/clients/**` vers Clients, `/api/catalogue/**` et `/api/publicite/partenaires/**` vers Catalogue, après retrait du préfixe `/api`. Le middleware CORS n'autorise que `https://collector.localhost`. Les services Clients et Catalogue valident eux-mêmes le JWT sur les routes métier. L'API partenaire est server-to-server et contrôle sa clé `X-Partner-Key` ainsi que le jeton d'audience consenti.
 - **Docker Compose** : le front appelle Spring Cloud Gateway ; celle-ci vérifie le JWT et les règles CORS avant de router. Les services métier revérifient le JWT.
 
 La gateway applicative reste une brique de l'environnement Compose et des tests ; elle ne possède plus de Deployment, Service ou ServiceMonitor Kubernetes.
