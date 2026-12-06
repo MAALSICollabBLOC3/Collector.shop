@@ -14,6 +14,20 @@ contient() {
   grep -Fq -- "$texte" "$fichier" || echec "$description"
   ok "$description"
 }
+section_contient() {
+  local fichier="$1" section="$2" motif="$3" message="$4"
+  if awk -v section="$section" -v motif="$motif" '
+    $0 ~ ("name: " section "$") { dans_section=1 }
+    dans_section && index($0, motif) > 0 { trouve=1 }
+    dans_section && /^---$/ && !trouve { dans_section=0 }
+    END { exit !trouve }
+  ' "$fichier"; then
+    ok "$message"
+  else
+    echec "$message"
+  fi
+}
+
 absent() {
   local fichier="$1" texte="$2" description="$3"
   if grep -Fq -- "$texte" "$fichier"; then echec "$description"; fi
@@ -99,4 +113,9 @@ contient scripts/smoke-test.sh "Email et téléphone obfusqués bloqués" "Smoke
 contient services/chat/Dockerfile "USER 10001:10001" "Image Chat non-root"
 contient k8s/securite/network-policies.yaml "port: 8083" "Traefik autorisé à joindre Chat sur 8083"
 
+
+section_contient k8s/securite/network-policies.yaml catalogue-ingress "app.kubernetes.io/name: chat" "Catalogue autorise le pod Chat sur le port interne"
+section_contient k8s/securite/network-policies.yaml keycloak-ingress "app.kubernetes.io/name: chat" "Keycloak autorise le pod Chat pour le JWKS"
+section_contient k8s/securite/network-policies.yaml traefik-backend-egress "app.kubernetes.io/name: chat" "Traefik peut joindre le backend Chat"
+contient k8s/app/chat.yaml "app.kubernetes.io/part-of: collector-shop" "Service Chat sélectionnable par le ServiceMonitor"
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'
