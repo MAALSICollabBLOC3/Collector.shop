@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/chat
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/collector
+          jwk-set-uri: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+
+chat:
+  catalogue-url: http://catalogue:8082
+  catalogue-internal-token: ${CHAT_CATALOGUE_INTERNAL_TOKEN:}
