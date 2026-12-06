@@ -39,12 +39,10 @@ Traefik utilise l'API Kubernetes pour observer les Ingress, Services, Endpoints 
 
 ## Vérification
 
-Sur un cluster Minikube démarré avec Calico et après déploiement :
+Sur un cluster Minikube démarré avec Calico et après déploiement, exécuter :
 
-\`\`\`bash
-bash scripts/test-k8s-security.sh
-bash scripts/smoke-test-k8s-egress.sh
-bash scripts/smoke-test-k8s.sh
-\`\`\`
+    bash scripts/test-k8s-security.sh
+    bash scripts/smoke-test-k8s-egress.sh
+    bash scripts/smoke-test-k8s.sh
 
 Le test runtime crée puis supprime des pods BusyBox temporaires portant les labels réseau des workloads. Il vérifie les flux autorisés vers PostgreSQL/JWKS et les backends Traefik, puis l'échec attendu des connexions interdites. Il ne modifie ni les données applicatives ni les Deployments.

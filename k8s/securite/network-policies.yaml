@@ -1,6 +1,6 @@
 # NetworkPolicies enforced by Calico.
-# Egress is not restricted: DNS, JWKS and service dependencies remain reachable.
-# This residual exposure is tracked in docs/securite/registre-risques.md.
+# Ingress and egress are restricted to the service dependencies documented in
+# docs/securite/flux-egress.md. Runtime behavior must be verified on Minikube.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -143,6 +143,7 @@ spec:
 # Egress: deny by default in the application namespace, then allow only the
 # dependencies actually used by each workload. DNS is the only shared flow.
 # ---------------------------------------------------------------------------
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

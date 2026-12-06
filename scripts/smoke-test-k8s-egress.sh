@@ -3,10 +3,10 @@
 # Les pods de test reprennent les labels des workloads afin d'évaluer les mêmes policies.
 set -euo pipefail
 
-IMAGE="\${EGRESS_TEST_IMAGE:-busybox:1.36.1}"
-POD_TIMEOUT="\${EGRESS_POD_TIMEOUT:-90s}"
-COLLECTOR_NAMESPACE="\${COLLECTOR_NAMESPACE:-collector}"
-TRAEFIK_NAMESPACE="\${TRAEFIK_NAMESPACE:-traefik}"
+IMAGE="${EGRESS_TEST_IMAGE:-busybox:1.36.1}"
+POD_TIMEOUT="${EGRESS_POD_TIMEOUT:-90s}"
+COLLECTOR_NAMESPACE="${COLLECTOR_NAMESPACE:-collector}"
+TRAEFIK_NAMESPACE="${TRAEFIK_NAMESPACE:-traefik}"
 
 need() {
   command -v "$1" >/dev/null 2>&1 || { echo "Outil requis manquant : $1" >&2; exit 2; }
