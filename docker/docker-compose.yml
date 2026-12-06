@@ -110,6 +110,34 @@ services:
         condition: service_healthy
     networks: [collector]
 
+  # Migration idempotente : crée ou met à jour le rôle et la base Chat même
+  # lorsque le volume PostgreSQL existe déjà (initdb ne se relance pas).
+  chat-db-bootstrap:
+    image: postgres:16-alpine
+    container_name: collector-chat-db-bootstrap
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export PGPASSWORD="$POSTGRES_PASSWORD"
+        psql -h postgres -U "$POSTGRES_USER" -d postgres -v chat_password="$CHAT_DB_PASSWORD" <<'SQL'
+        SELECT 'CREATE ROLE chat LOGIN PASSWORD ' || quote_literal(:'chat_password')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chat') \gexec
+        ALTER ROLE chat WITH LOGIN PASSWORD :'chat_password';
+        SELECT 'CREATE DATABASE chat OWNER chat'
+        WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'chat') \gexec
+        ALTER DATABASE chat OWNER TO chat;
+        REVOKE CONNECT ON DATABASE chat FROM PUBLIC;
+        SQL
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [collector]
+    restart: "no"
+
   chat:
     build: ../services/chat
     image: collector/chat:dev
@@ -125,6 +153,8 @@ services:
         condition: service_healthy
       catalogue:
         condition: service_healthy
+      chat-db-bootstrap:
+        condition: service_completed_successfully
     networks: [collector]
 
   gateway:

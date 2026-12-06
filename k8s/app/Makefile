@@ -66,7 +66,13 @@ config: namespace
 
 ## Applique PostgreSQL, Keycloak, Clients, Catalogue, Chat et frontend (routes gérées par Traefik)
 apply: secrets config
+	# Déployer PostgreSQL d'abord : le Job doit tourner après le démarrage du StatefulSet.
 	kubectl apply -k $(APP_DIR)
+	$(KUBECTL) rollout status statefulset/postgres --timeout=$(WAIT_TIMEOUT)
+	# Rejouer le Job permet aussi d'appliquer une rotation de CHAT_DB_PASSWORD.
+	$(KUBECTL) delete job chat-db-bootstrap --ignore-not-found --wait=true
+	kubectl apply -f $(APP_DIR)chat-db-bootstrap.yaml
+	$(KUBECTL) wait --for=condition=complete job/chat-db-bootstrap --timeout=$(WAIT_TIMEOUT)
 
 ## Attend les déploiements et StatefulSet applicatifs
 wait:
