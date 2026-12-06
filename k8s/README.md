@@ -48,6 +48,8 @@ Préparer les secrets locaux, puis déployer :
 
 ```bash
 cp docker/.env.example docker/.env
+# Remplacer toutes les valeurs change-me* par des secrets aléatoires forts.
+# PUBLICITE_TOKEN_SECRET et PUBLICITE_PARTNER_API_KEY : au moins 32 caractères chacun.
 make -C k8s/app deploy
 ```
 

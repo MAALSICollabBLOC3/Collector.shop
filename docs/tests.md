@@ -50,6 +50,6 @@ Après `make -C k8s/app deploy`, `minikube tunnel` et l'export de la CA publique
 bash scripts/smoke-test-k8s.sh
 ```
 
-Le script vérifie les redirections HTTPS, les en-têtes de sécurité, le CORS, les API publiques et protégées, les JWT absents/falsifiés et les routes d'administration non publiées. Pour exécuter aussi les scénarios authentifiés et les contrôles de rôles sur un vrai Keycloak, fournir les variables d'environnement décrites dans le script.
+Le script vérifie les redirections HTTPS, les en-têtes de sécurité, le CORS, les API publiques et protégées, l'API partenaire publicitaire (route active, clé obligatoire), les JWT absents/falsifiés et les routes d'administration non publiées. Pour exécuter aussi les scénarios authentifiés et les contrôles de rôles sur un vrai Keycloak, fournir les variables d'environnement décrites dans le script.
 
 **Limite :** la CI ne démarre pas de cluster Minikube ; elle valide le code, les rendus et les règles statiques. Le smoke test Kubernetes doit être exécuté sur le cluster local pour constituer la preuve du comportement TLS/réseau en runtime.

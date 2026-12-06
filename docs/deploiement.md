@@ -8,6 +8,8 @@ Le déploiement Kubernetes utilise Calico pour appliquer les objets `NetworkPoli
 
 ```bash
 cp docker/.env.example docker/.env
+# Remplacer toutes les valeurs change-me* par des secrets aléatoires forts.
+# PUBLICITE_TOKEN_SECRET et PUBLICITE_PARTNER_API_KEY doivent avoir au moins 32 caractères.
 make -C k8s/app deploy
 ```
 
