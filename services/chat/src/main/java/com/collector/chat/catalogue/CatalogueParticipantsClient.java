@@ -17,8 +17,8 @@ public class CatalogueParticipantsClient {
     private final String internalToken;
 
     public CatalogueParticipantsClient(
-            @Value("\${chat.catalogue-url}") String catalogueUrl,
-            @Value("\${chat.catalogue-internal-token:}") String internalToken) {
+            @Value("${chat.catalogue-url}") String catalogueUrl,
+            @Value("${chat.catalogue-internal-token:}") String internalToken) {
         this(catalogueUrl, internalToken, RestClient.create(catalogueUrl));
     }
 
