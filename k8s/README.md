@@ -148,7 +148,7 @@ Les versions et les paramètres sont suivis dans `k8s/securite/values-*.yaml` et
 - Les Ingress exposent seulement `/api`, `/`, et pour Keycloak `/realms` et `/resources`. Aucun chemin `/admin` n'est routé.
 - La Gateway déclare les routes Spring pour clients et catalogue explicitement ; `/actuator/**` n'est pas routé depuis l'extérieur.
 - Les middlewares appliquent HSTS, nosniff, anti-framing, Referrer-Policy, une CSP pour le frontend, une limite de débit et une taille maximale de corps sur l'API.
-- Les NetworkPolicies isolent les entrées : seul Traefik atteint le frontend et la Gateway ; la Gateway atteint les services métier ; clients et Keycloak atteignent PostgreSQL. Prometheus est autorisé à joindre les endpoints de métriques nécessaires.
+- Les NetworkPolicies isolent les entrées : seul Traefik atteint le frontend et la Gateway ; la Gateway atteint les services métier ; clients et Catalogue atteignent Keycloak et PostgreSQL selon leurs besoins applicatifs. Prometheus est autorisé à joindre les endpoints de métriques nécessaires.
 - Calico est obligatoire pour l'application effective des NetworkPolicies.
 - Les conteneurs Traefik et Gateway utilisent un utilisateur non-root, un filesystem racine en lecture seule, aucune élévation de privilèges, aucune capability Linux et des limites de ressources.
 

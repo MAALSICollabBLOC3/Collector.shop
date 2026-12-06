@@ -67,7 +67,7 @@ Les paramètres versionnés se trouvent dans `k8s/securite/values-cert-manager.y
 
 ## Sécurité réseau et routes
 
-Calico permet d'appliquer les NetworkPolicies : l'entrée de la Gateway, du frontend et de Keycloak est limitée aux pods Traefik ; les services clients et catalogue n'acceptent que la Gateway et le scrape Prometheus ; PostgreSQL n'accepte que clients et Keycloak. Prometheus accède aux endpoints métriques nécessaires.
+Calico permet d'appliquer les NetworkPolicies : l'entrée de la Gateway, du frontend et de Keycloak est limitée aux pods Traefik et aux consommateurs internes explicitement autorisés ; les services clients et catalogue n'acceptent que la Gateway et Prometheus ; PostgreSQL n'accepte que clients, Catalogue et Keycloak. Prometheus accède aux endpoints métriques nécessaires.
 
 Les Ingress ne créent pas de route pour `/admin`, `/actuator/**` ou le dashboard Traefik. Les routes API restent explicites dans Spring Cloud Gateway. La gateway vérifie le JWT avec l'issuer public HTTPS et le JWKS interne de Keycloak.
 

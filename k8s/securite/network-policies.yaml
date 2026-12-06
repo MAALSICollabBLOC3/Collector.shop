@@ -76,6 +76,12 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: clients
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: collector
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: catalogue
       ports:
         - protocol: TCP
           port: 8080
@@ -134,6 +140,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: clients
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: catalogue
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: keycloak
