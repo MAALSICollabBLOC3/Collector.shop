@@ -27,7 +27,7 @@ public class PiiDetector {
             "quatre-vingts?|dix-sept|dix-huit|dix-neuf|quatorze|quinze|seize|treize|douze|onze|soixante|cinquante|quarante|trente|vingt|dix|zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf";
     private static final Pattern SPOKEN_NUMBER_TOKEN = Pattern.compile("(?i)dix-sept|dix-huit|dix-neuf|quatre-vingts?|[a-z]+");
     private static final Pattern SPOKEN_NUMBER_SEQUENCE = Pattern.compile(
-            "(?i)(?:\\b(?:" + NUMBER_WORDS + ")\\b(?:[\\s,./-]+|$)){7,}");
+            "(?i)(?<![\\p{L}])(?:(?>" + NUMBER_WORDS + ")(?![\\p{L}])(?:[\\s,./-]++|$)){7,}+");
     private static final Map<String, String> SPOKEN_DIGITS = spokenDigits();
 
     public Set<PiiType> detect(String content) {

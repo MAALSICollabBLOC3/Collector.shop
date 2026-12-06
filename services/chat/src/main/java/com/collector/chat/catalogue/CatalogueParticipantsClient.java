@@ -18,12 +18,13 @@ public class CatalogueParticipantsClient {
 
     public CatalogueParticipantsClient(
             @Value("${chat.catalogue-url}") String catalogueUrl,
-            @Value("${chat.catalogue-internal-token:}") String internalToken) {
+            @Value("${chat.catalogue-internal-token:}") String internalToken,
+            RestClient.Builder restClientBuilder) {
         if (internalToken == null || internalToken.length() < 32) {
             throw new IllegalStateException("CHAT_CATALOGUE_INTERNAL_TOKEN doit contenir au moins 32 caractères");
         }
         this.internalToken = internalToken;
-        this.restClient = RestClient.create(catalogueUrl);
+        this.restClient = restClientBuilder.baseUrl(catalogueUrl).build();
     }
 
     public ArticleParticipants participants(UUID articleId) {

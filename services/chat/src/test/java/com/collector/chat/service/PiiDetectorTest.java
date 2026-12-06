@@ -44,6 +44,18 @@ class PiiDetectorTest {
     }
 
     @Test
+    void traiteUneSequenceTresLongueSansDebordementDePile() {
+        String sequence = "dix-sept ".repeat(1500);
+        assertTrue(detector.detect(sequence).contains(PiiType.PHONE));
+    }
+
+    @Test
+    void neReconstruitPasDesMotsSeparesParUnSeparateurNonAutorise() {
+        String sequence = "dix-sept;".repeat(150);
+        assertTrue(detector.detect(sequence).isEmpty());
+    }
+
+    @Test
     void neBloquePasUnMessageSansCoordonnees() {
         assertTrue(detector.detect("Bonjour, l'article est disponible. Le prix est de 189,90 euros.")
                 .isEmpty());
