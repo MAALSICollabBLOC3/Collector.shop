@@ -47,7 +47,7 @@ jobs:
       # Maven Central limite les rafales de requêtes, erreur 429).
       - name: Services Java - tests et couverture
         run: |
-          for service in services/clients services/catalogue gateway; do
+          for service in services/clients services/catalogue services/chat gateway; do
             echo "::group::${service}"
             (cd "$service" && ./mvnw -B verify)
             echo "::endgroup::"
