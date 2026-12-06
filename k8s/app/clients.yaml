@@ -48,7 +48,9 @@ spec:
             - name: SPRING_PROFILES_ACTIVE
               value: docker
             - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
-              value: http://auth.collector.localhost/realms/collector
+              value: https://auth.collector.localhost/realms/collector
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+              value: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
             - name: CLIENTS_DB_PASSWORD
               valueFrom:
                 secretKeyRef: { name: collector-secrets, key: CLIENTS_DB_PASSWORD }

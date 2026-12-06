@@ -1,14 +1,9 @@
-# =============================================================================
-#  Point d'entrée des manifests de l'application : kubectl apply -k k8s/app
-#  (ou plus simplement : make -C k8s/app deploy, qui crée aussi les secrets)
-# =============================================================================
+# Ressources applicatives non gérées par Helm (Gateway et Ingress sont externes).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 namespace: collector
 
-# Ajouté à toutes les ressources (sans toucher aux sélecteurs) : les
-# ServiceMonitors de k8s/monitoring/ filtrent sur ce label.
 labels:
   - pairs:
       app.kubernetes.io/part-of: collector-shop
@@ -20,20 +15,13 @@ resources:
   - postgres.yaml
   - keycloak.yaml
   - clients.yaml
-  - gateway.yaml
+  - catalogue.yaml
   - frontend.yaml
-  - ingress.yaml
 
-# -----------------------------------------------------------------------------
-#  Versions des images : LE seul endroit à modifier.
-#  Tag = 7 premiers caractères du commit publié par la CI (images.yml) sur ghcr.io.
-#  Monter de version ou revenir en arrière : changer newTag, puis make deploy.
-#  Jamais "latest" : on veut savoir exactement quelle version tourne.
-# -----------------------------------------------------------------------------
 images:
-  - name: ghcr.io/maalsicollabbloc3/collector-gateway
-    newTag: 7bbbe88
   - name: ghcr.io/maalsicollabbloc3/collector-clients
+    newTag: 7bbbe88
+  - name: ghcr.io/maalsicollabbloc3/collector-catalogue
     newTag: 7bbbe88
   - name: ghcr.io/maalsicollabbloc3/collector-frontend
     newTag: 7bbbe88

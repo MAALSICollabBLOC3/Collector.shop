@@ -1,0 +1,92 @@
+# =============================================================================
+# Service "catalogue" (Spring Boot) : lecture publique, gestion vendeur.
+# L'image utilise déjà un utilisateur non-root "collector" dans son Dockerfile.
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalogue
+  labels:
+    app.kubernetes.io/name: catalogue
+spec:
+  selector:
+    app.kubernetes.io/name: catalogue
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalogue
+  labels:
+    app.kubernetes.io/name: catalogue
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: catalogue
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: catalogue
+    spec:
+      containers:
+        - name: catalogue
+          image: ghcr.io/maalsicollabbloc3/collector-catalogue
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8082
+              protocol: TCP
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: docker
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+              value: https://auth.collector.localhost/realms/collector
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+              value: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+            - name: CATALOGUE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CATALOGUE_DB_PASSWORD
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
+          # L'image exécute USER collector (voir services/catalogue/Dockerfile).
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 15
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

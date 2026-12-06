@@ -1,140 +1,185 @@
-# Collector.shop sur Kubernetes (minikube)
+# Déploiement Kubernetes de Collector.shop
 
-Ce dossier contient tout ce qu'il faut pour faire tourner Collector.shop sur un cluster minikube local : l'application d'un côté, la stack de monitoring de l'autre.
+## Architecture
 
+Le cluster local utilise **Calico** comme CNI afin que les objets Kubernetes `NetworkPolicy` soient réellement appliqués.
+
+```text
+Navigateur -- HTTPS --> Traefik
+  collector.localhost/       -> frontend:8080
+  collector.localhost/api    -> gateway:8080
+  auth.collector.localhost/realms et /resources -> keycloak:8080
+
+Traefik (namespace traefik)
+  certificat TLS signé par cert-manager (Secret collector-tls)
+
+Gateway Spring (namespace collector, ClusterIP)
+  /api/clients/**   -> clients:8081
+  /api/catalogue/** -> catalogue:8082
+  JWT : issuer public HTTPS, JWKS Keycloak interne
+
+PostgreSQL, Keycloak, clients, catalogue et frontend restent internes au cluster.
+Prometheus collecte les métriques par ServiceMonitor.
 ```
-k8s/
-├── app/          Application : PostgreSQL, Keycloak, clients, gateway, frontend, Ingress
-└── monitoring/   Monitoring : Prometheus, Grafana, Alertmanager, Loki, Alloy, Headlamp
-```
 
-Chaque dossier a son `Makefile`, qui porte toute la logique. On ne les appelle pas à la main : on passe par un des deux scripts ci-dessous.
+Aucun Ingress ne publie le dashboard Traefik, le port de management Keycloak, `/admin` ou les endpoints Actuator.
 
 ## Démarrage rapide
 
-### Windows : `scripts/k8s-up.ps1` (tout en une commande)
+### Windows
 
-Depuis la racine du dépôt, dans PowerShell :
+Depuis PowerShell à la racine du dépôt :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1
 ```
 
-Le script fait tout, dans l'ordre, et peut être relancé sans risque :
+Le script installe les outils absents, vérifie Docker Desktop, démarre Minikube avec Calico, installe cert-manager et Traefik, crée la CA locale et le certificat TLS, déploie la Gateway Helm, l'application et le monitoring (sauf option contraire), puis démarre `minikube tunnel`.
 
-1. **Outils** : installe avec `winget` ce qui manque (git, kubectl, minikube, helm, make). Docker Desktop s'installe à part.
-2. **Docker Desktop** : le démarre et vérifie que WSL2 a assez de mémoire pour minikube. Si besoin, il crée `%USERPROFILE%\.wslconfig` puis redémarre WSL, après confirmation.
-3. **minikube** : démarre le cluster (8 Go, 4 CPU) et active les addons `ingress`, `metrics-server` et `dashboard`.
-4. **Secrets** : crée `docker/.env` avec des mots de passe aléatoires s'il n'existe pas. Le fichier n'est jamais commité.
-5. **Application** : `make -C k8s/app apply wait`.
-6. **Monitoring** : `make -C k8s/monitoring install`, puis `install-headlamp` si l'option est demandée.
-7. **Accès** : lance `minikube tunnel` et les port-forwards en arrière-plan, puis affiche les URL et les identifiants.
-
-Options :
-
-| Option | Effet |
-|---|---|
-| `-SansMonitoring` | Ne déploie que l'application (plus léger). |
-| `-AvecHeadlamp` | Installe aussi Headlamp (cartographie du cluster), sur http://localhost:4466. |
-| `-Arreter` | Arrête le tunnel, les port-forwards et minikube. Les données sont conservées. |
-| `-Reinitialiser` | Supprime le cluster et en recrée un neuf. **Toutes les données du cluster sont perdues.** |
-| `-Oui` | Répond oui aux confirmations (redémarrage de WSL ou de Docker Desktop, réinitialisation). |
-| `-MinikubeMemoire 6g` / `-MinikubeCpus 2` | Ressources du cluster, prises en compte **à sa création seulement**. |
-
-Exemples :
+Pour une machine moins puissante :
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecHeadlamp
-powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -SansMonitoring
-powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Arreter
+powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -MinikubeMemoire 6g -SansMonitoring
 ```
 
-### Linux / macOS / WSL : commandes `make` et `deploy-monitoring.sh`
+### Linux / macOS / WSL
+
+Préparer les secrets locaux, puis déployer :
 
 ```bash
-cp docker/.env.example docker/.env     # puis remplacer les mots de passe "change-me"
-make -C k8s/app deploy                 # minikube (8 Go, 4 CPU) + application
-./scripts/deploy-monitoring.sh         # stack de monitoring
-minikube tunnel                        # à laisser ouvert, pour http://collector.localhost
+cp docker/.env.example docker/.env
+make -C k8s/app deploy
 ```
 
-`./scripts/deploy-monitoring.sh help` liste les autres cibles : `grafana`, `prometheus`, `alertmanager`, `install-headlamp`, `headlamp`, `credentials`, `status`, etc.
+Cette cible installe Calico si Minikube n'existe pas, puis cert-manager, Traefik, le certificat, les NetworkPolicies et le chart Gateway avant de déployer PostgreSQL, Keycloak, clients, catalogue et frontend. Démarrer `minikube tunnel` dans un terminal séparé si le système le requiert.
 
-> **Lancer l'application en premier.** `make -C k8s/app deploy` crée minikube avec 8 Go et 4 CPU. `deploy-monitoring.sh` lancé en premier le crée avec la mémoire par défaut de minikube, trop juste pour l'ensemble. minikube ne change pas la taille d'un cluster existant : il faut alors le recréer (`minikube delete`, ou `k8s-up.ps1 -Reinitialiser`).
+La stack de monitoring s'installe ensuite avec `./scripts/deploy-monitoring.sh`. Les ServiceMonitors de Traefik et de la Gateway sont activés après la création du CRD par Prometheus Operator.
 
-## Prérequis
+## Cluster existant sans Calico
 
-- **Docker** : Docker Desktop sous Windows, avec WSL2.
-- **kubectl**, **minikube**, **helm** et **make**. Sous Windows, `k8s-up.ps1` les installe. Sous Linux, `./scripts/deploy-monitoring.sh install-tools` installe helm et minikube.
-- **Git Bash** sous Windows : les Makefiles sont écrits pour bash. `k8s-up.ps1` utilise celui de Git for Windows.
-- **Mémoire** : au moins 9 Go disponibles pour Docker, dont 8 Go pour minikube. Sur une machine de 8 Go de RAM, utiliser `-MinikubeMemoire 6g -SansMonitoring`.
+Le CNI par défaut de Minikube ne garantit pas l'application des NetworkPolicies. Les scripts refusent donc d'appliquer ce socle sur un cluster existant dépourvu du DaemonSet `calico-node`.
 
-## Accès
+Avant de recréer le cluster, sauvegarder les données dont vous avez besoin. `minikube delete` et l'option `-Reinitialiser` suppriment le cluster, ses volumes et ses données locales. Après sauvegarde :
 
-| Interface | URL | Identifiants |
+```bash
+minikube delete
+minikube start --driver=docker --memory 8g --cpus 4 --cni=calico
+make -C k8s/app deploy
+```
+
+L'addon `ingress` de Minikube (NGINX) n'est plus utilisé. Traefik est installé par son chart Helm OCI officiel.
+
+## TLS local et confiance CA
+
+Le cluster n'a pas de domaine public : Let's Encrypt n'est pas approprié au nom local `*.localhost`. cert-manager construit la chaîne suivante :
+
+`ClusterIssuer selfSigned → Certificate CA → ClusterIssuer ca → Certificate collector-tls`.
+
+Le certificat feuille couvre :
+- `collector.localhost`
+- `auth.collector.localhost`
+
+Après le déploiement, exporter uniquement le certificat public de la CA (aucune clé privée n'est copiée) :
+
+```bash
+make -C k8s/securite export-ca
+```
+
+Faire confiance au fichier `k8s/securite/collector-local-ca.crt` sur le poste qui exécute le navigateur.
+
+**Windows (magasin racine de l'utilisateur courant) :**
+
+```powershell
+certutil -user -addstore -f Root k8s\securite\collector-local-ca.crt
+```
+
+**macOS :**
+
+```bash
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain k8s/securite/collector-local-ca.crt
+```
+
+**Debian / Ubuntu :**
+
+```bash
+sudo install -m 0644 k8s/securite/collector-local-ca.crt /usr/local/share/ca-certificates/collector-local-ca.crt
+sudo update-ca-certificates
+```
+
+Pour Firefox, importer également la CA dans le magasin de certificats utilisé par le navigateur si le magasin système n'est pas partagé.
+
+Les noms `*.localhost` devraient pointer vers la boucle locale. En cas de résolution absente sur le poste, ajouter dans le fichier hosts :
+
+```text
+127.0.0.1 collector.localhost auth.collector.localhost
+```
+
+Vérifier l'émission :
+
+```bash
+kubectl -n cert-manager get certificate collector-local-ca
+kubectl -n collector get certificate collector-tls
+kubectl get clusterissuer collector-selfsigned collector-ca
+cmctl status certificate collector-tls -n collector
+```
+
+Le premier appel HTTP doit répondre par une redirection permanente vers HTTPS. Le second présente le certificat signé par la CA locale lorsque la CA est approuvée par le système :
+
+```bash
+curl -I http://collector.localhost
+curl -I https://collector.localhost
+```
+
+Le fichier `collector-local-ca.crt` est ignoré par Git. Il est généré depuis le Secret cert-manager. La clé privée de la CA reste dans le Secret Kubernetes `cert-manager/collector-local-ca` et n'est jamais exportée.
+
+## Versions et composants
+
+| Composant | Chart / version épinglée | Namespace |
 |---|---|---|
-| Site web | http://collector.localhost | [Comptes de test](../README.md#démarrage-local) (`acheteur@`, `vendeur@`, `admin@collector.test`) |
-| API (gateway) | http://collector.localhost/api | Jeton OIDC |
-| Keycloak | http://auth.collector.localhost (console : `/admin`) | `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` dans `docker/.env` |
-| Dashboard Kubernetes | http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/http:kubernetes-dashboard:/proxy/ | Aucun |
-| Grafana | http://localhost:3000 | Affichés par `k8s-up.ps1`, ou `./scripts/deploy-monitoring.sh credentials` |
-| Prometheus | http://localhost:9090 | Aucun |
-| Alertmanager | http://localhost:9093 | Aucun |
-| Headlamp | http://localhost:4466 (menu **Map**) | Jeton affiché au démarrage |
+| cert-manager | `oci://quay.io/jetstack/charts/cert-manager`, `v1.21.3` | `cert-manager` |
+| Traefik | `oci://ghcr.io/traefik/helm/traefik`, `43.1.0` (Proxy `v3.8.0`) | `traefik` |
+| Gateway Collector | chart maison `k8s/charts/gateway`, `0.1.0` | `collector` |
 
-Les deux premières adresses passent par l'Ingress et demandent `minikube tunnel` (lancé par `k8s-up.ps1`). Les autres sont des port-forwards.
+Les versions et les paramètres sont suivis dans `k8s/securite/values-*.yaml` et `k8s/charts/gateway/values.yaml`.
 
-Les noms en `*.localhost` sont résolus vers `127.0.0.1` par Chrome, Edge et Firefox, sans toucher au fichier `hosts`. Le navigateur les traite aussi comme un contexte sécurisé, ce dont la connexion OIDC (PKCE) a besoin. En ligne de commande, Windows ne les résout pas : utiliser `curl --resolve collector.localhost:80:127.0.0.1 ...`.
+## Contrôles de sécurité
 
-> **Headlamp** : le jeton donne les droits `cluster-admin` sur tout le cluster. C'est acceptable sur un minikube local, jamais ailleurs. Nouveau jeton : `kubectl -n kube-system create token headlamp`.
+- Traefik ne publie ni son dashboard ni son port de management.
+- Les Ingress exposent seulement `/api`, `/`, et pour Keycloak `/realms` et `/resources`. Aucun chemin `/admin` n'est routé.
+- La Gateway déclare les routes Spring pour clients et catalogue explicitement ; `/actuator/**` n'est pas routé depuis l'extérieur.
+- Les middlewares appliquent HSTS, nosniff, anti-framing, Referrer-Policy, une CSP pour le frontend, une limite de débit et une taille maximale de corps sur l'API.
+- Les NetworkPolicies isolent les entrées : seul Traefik atteint le frontend et la Gateway ; la Gateway atteint les services métier ; clients et Catalogue atteignent Keycloak et PostgreSQL selon leurs besoins applicatifs. Prometheus est autorisé à joindre les endpoints de métriques nécessaires.
+- Calico est obligatoire pour l'application effective des NetworkPolicies.
+- Les conteneurs Traefik et Gateway utilisent un utilisateur non-root, un filesystem racine en lecture seule, aucune élévation de privilèges, aucune capability Linux et des limites de ressources.
 
-## L'application (`k8s/app/`)
+## Vérification d'accès API
 
-| Fichier | Contenu |
-|---|---|
-| `namespace.yaml` | Namespace `collector` |
-| `postgres.yaml` | PostgreSQL (StatefulSet + volume persistant), initialisé par `database/init/` |
-| `keycloak.yaml` | Keycloak, realm importé depuis `keycloak/realm-export.json` |
-| `clients.yaml` | Microservice clients |
-| `gateway.yaml` | API gateway (seule entrée de l'API) |
-| `frontend.yaml` | Frontend Angular |
-| `ingress.yaml` | `collector.localhost` (`/api` vers la gateway, `/` vers le frontend) et `auth.collector.localhost` (Keycloak) |
-| `kustomization.yaml` | Liste des manifests, label commun et **versions des images** |
-
-Les secrets viennent de `docker/.env`. Le Makefile les charge dans le Secret `collector-secrets`. Le script d'init PostgreSQL et le realm Keycloak sont chargés en ConfigMaps depuis le dépôt. Aucun mot de passe n'est écrit dans les manifests.
-
-**Versions des images.** Elles sont fixées à un seul endroit, `images:` dans `kustomization.yaml`. Le tag correspond aux 7 premiers caractères du commit publié par la CI sur `ghcr.io`. Pour monter de version ou revenir en arrière : changer `newTag`, puis `make -C k8s/app apply wait`. On n'utilise jamais `latest`.
-
-Commandes utiles (`make -C k8s/app help` pour la liste complète) :
+Un endpoint protégé sans bearer doit retourner `401` :
 
 ```bash
-make -C k8s/app status              # pods, services, ingress, volumes
-make -C k8s/app logs APP=gateway    # derniers logs d'un composant
-make -C k8s/app restart             # redémarre les pods (ex. après un changement de docker/.env)
-make -C k8s/app uninstall           # supprime l'application, le volume PostgreSQL est conservé
+curl -i https://collector.localhost/api/clients/me
 ```
 
-## Le monitoring (`k8s/monitoring/`)
+Avec un jeton valide mais un rôle inadapté, le service métier doit retourner `403`. Avec un jeton valide et le rôle attendu, il doit retourner `200` lorsque le service et les données cibles sont disponibles. La lecture GET du catalogue reste volontairement publique dans la configuration applicative actuelle.
 
-La stack comprend `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana), Loki pour stocker les logs et Alloy pour collecter ceux des pods. Le déploiement applique aussi les ServiceMonitors des services, les règles d'alerte et les dashboards Grafana du projet. Headlamp est en option.
+Vérifier aussi que les points d'administration ne sont pas publiés :
 
-Les versions des charts Helm sont figées dans le `Makefile` (`PROM_VERSION`, `LOKI_VERSION`, etc.) : tout le monde installe la même stack.
+```bash
+curl -i https://auth.collector.localhost/admin
+curl -i https://collector.localhost/actuator/health
+curl -i https://collector.localhost/dashboard/
+```
 
-Le détail se trouve dans [docs/monitoring.md](../docs/monitoring.md) : architecture, montée de version des charts, Headlamp.
+Ces URL ne doivent pas être routées vers les services internes (réponse 404 du routeur ou du frontend, selon l'hôte).
 
-Où regarder :
+## Commandes utiles
 
-- **Métriques** : Grafana > Dashboards > dossier *Collector.shop*.
-- **Logs** : Grafana > Explore > Loki, requête `{namespace="collector"}`.
-- **Alertes** : Prometheus > Alerts, ou Alertmanager.
-
-## Dépannage
-
-| Symptôme | Cause probable / solution |
-|---|---|
-| `http://collector.localhost` ne répond pas | `minikube tunnel` n'est pas lancé, ou le pare-feu Windows l'a bloqué (accepter la demande d'autorisation). |
-| `Port 3000 occupé par un autre programme` | Un autre outil utilise le port, par exemple un `deploy-monitoring.sh grafana` déjà lancé. Le fermer, puis relancer `k8s-up.ps1`. |
-| `failed calling webhook validate.nginx.ingress.kubernetes.io` | Le contrôleur ingress n'est pas encore prêt. Relancer : les scripts l'attendent normalement. |
-| L'API Kubernetes ne répond pas, ou minikube ne démarre plus | Cluster dans un état incohérent, souvent parce que le conteneur `minikube` a été supprimé dans Docker Desktop. Utiliser `k8s-up.ps1 -Reinitialiser`. |
-| Pods en `Pending`, ou cluster très lent | Mémoire insuffisante. Vérifier `docker info` (MemTotal) et `.wslconfig`, ou lancer avec `-SansMonitoring`. |
-| Erreur `$'\r': command not found` dans un `make` | Le Makefile a des fins de ligne CRLF (dépôt cloné avant l'ajout de `.gitattributes`). Supprimer le fichier, puis le ré-extraire : `git checkout -- k8s/app/Makefile` (idem pour `k8s/monitoring/Makefile`). |
+```bash
+make -C k8s/securite status
+make -C k8s/securite export-ca
+make -C k8s/app status
+make -C k8s/app logs APP=gateway
+make -C k8s/app restart
+./scripts/deploy-monitoring.sh status
+./scripts/deploy-monitoring.sh grafana
+```

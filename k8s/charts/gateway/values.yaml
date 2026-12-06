@@ -1,0 +1,65 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/maalsicollabbloc3/collector-gateway
+  tag: "7bbbe88"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+
+security:
+  jwt:
+    issuerUri: https://auth.collector.localhost/realms/collector
+    jwkSetUri: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+  cors:
+    allowedOrigin: https://collector.localhost
+  services:
+    clients: http://clients:8081
+    catalogue: http://catalogue:8082
+
+# La gateway n'utilise aucun secret aujourd'hui. Référencer un Secret existant
+# uniquement si une clé doit réellement être injectée à l'avenir.
+existingSecret: ""
+secretEnv: []
+
+serviceMonitor:
+  enabled: false
+  namespace: monitoring
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+probes:
+  startup:
+    periodSeconds: 5
+    failureThreshold: 36
+  readiness:
+    periodSeconds: 10
+  liveness:
+    periodSeconds: 15
+    failureThreshold: 4

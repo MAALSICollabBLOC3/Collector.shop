@@ -62,12 +62,32 @@ jobs:
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+  helm-kubernetes:
+    name: Helm et manifestes Kubernetes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+      - name: Installer Helm
+        uses: azure/setup-helm@v4
+      - name: Installer kubectl
+        uses: azure/setup-kubectl@v4
+      - name: Linter et rendre les charts
+        run: |
+          helm lint k8s/charts/gateway
+          helm template gateway k8s/charts/gateway --namespace collector >/tmp/gateway.yaml
+          helm template gateway k8s/charts/gateway --namespace collector --set serviceMonitor.enabled=true --api-versions monitoring.coreos.com/v1 >/tmp/gateway-monitor.yaml
+          helm template cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 --namespace cert-manager --values k8s/securite/values-cert-manager.yaml >/tmp/cert-manager.yaml
+          helm template traefik oci://ghcr.io/traefik/helm/traefik --version 43.1.0 --namespace traefik --values k8s/securite/values-traefik.yaml >/tmp/traefik.yaml
+          kubectl kustomize k8s/securite >/tmp/securite.yaml
+          kubectl kustomize k8s/app >/tmp/application.yaml
+
   # ---------------------------------------------------------------------------
   # ② Images : seulement si TOUT a réussi à l'étape ①
   # ---------------------------------------------------------------------------
   images:
     name: Images
-    needs: [ci-clients, ci-catalogue, ci-gateway, ci-frontend, securite, sonar]
+    needs: [ci-clients, ci-catalogue, ci-gateway, ci-frontend, securite, sonar, helm-kubernetes]
     uses: ./.github/workflows/images.yml
     permissions:
       contents: read
