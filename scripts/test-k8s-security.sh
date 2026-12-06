@@ -63,4 +63,18 @@ contient services/catalogue/Dockerfile "USER 10001:10001" "Image Catalogue exéc
 contient k8s/app/clients.yaml "mountPath: /tmp" "Clients dispose d'un volume temporaire explicite"
 contient k8s/app/catalogue.yaml "mountPath: /tmp" "Catalogue dispose d'un volume temporaire explicite"
 
+
+# Egress is deny-by-default for application workloads; only DNS and declared
+# service dependencies are opened. Runtime connectivity is tested separately.
+contient k8s/securite/network-policies.yaml "name: collector-default-deny-egress" "Egress Collector refusé par défaut"
+contient k8s/securite/network-policies.yaml "name: collector-dns-egress" "Egress DNS dédié déclaré"
+contient k8s/securite/network-policies.yaml "k8s-app: kube-dns" "Seuls les pods CoreDNS sont autorisés pour DNS"
+contient k8s/securite/network-policies.yaml "name: clients-egress" "Egress Clients dédié"
+contient k8s/securite/network-policies.yaml "name: catalogue-egress" "Egress Catalogue dédié"
+contient k8s/securite/network-policies.yaml "name: keycloak-egress" "Egress Keycloak dédié"
+contient k8s/securite/network-policies.yaml "name: traefik-backend-egress" "Egress Traefik limité aux backends"
+contient k8s/securite/network-policies.yaml "namespace: traefik" "Policy egress appliquée dans le namespace Traefik"
+absent k8s/securite/network-policies.yaml "cidr: 0.0.0.0/0" "Aucune règle egress IPv4 ouverte à tout Internet"
+absent k8s/securite/network-policies.yaml "cidr: ::/0" "Aucune règle egress IPv6 ouverte à tout Internet"
+
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'

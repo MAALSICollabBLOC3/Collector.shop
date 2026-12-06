@@ -1,0 +1,50 @@
+# Matrice des flux réseau sortants — Collector.shop
+
+Cette matrice décrit les flux egress nécessaires au déploiement Kubernetes courant (k8s/app). Les règles sont appliquées par Calico via les objets Kubernetes NetworkPolicy. Tout flux non listé est refusé pour les pods sélectionnés.
+
+## Règles communes
+
+| Source | Destination | Protocole / port | Motif |
+|---|---|---|---|
+| Pods du namespace collector | CoreDNS (kube-system, pods k8s-app=kube-dns) | UDP/TCP 53 | Résolution des Services Kubernetes |
+| Pods Traefik (traefik) | CoreDNS (kube-system, pods k8s-app=kube-dns) | UDP/TCP 53 | Résolution interne |
+
+## Flux applicatifs autorisés
+
+| Source | Destination | Protocole / port | Motif |
+|---|---|---|---|
+| Clients | PostgreSQL | TCP 5432 | Base clients |
+| Clients | Keycloak | TCP 8080 | JWKS/backchannel OIDC |
+| Catalogue | PostgreSQL | TCP 5432 | Base catalogue |
+| Catalogue | Keycloak | TCP 8080 | JWKS/backchannel OIDC |
+| Keycloak | PostgreSQL | TCP 5432 | Base keycloak |
+| Traefik | Frontend | TCP 8080 | Routage HTTP public |
+| Traefik | Clients | TCP 8081 | Routage API Clients |
+| Traefik | Catalogue | TCP 8082 | Routage API Catalogue et partenaires |
+| Traefik | Keycloak | TCP 8080 | Routage OIDC public |
+
+## Refus explicites / absence de dépendance
+
+- Frontend et PostgreSQL n'ont pas de flux applicatif sortant ; ils ne conservent que DNS.
+- Clients et Catalogue ne peuvent pas joindre directement les ports de management Keycloak (9000), ni l'autre service métier.
+- Aucun pod applicatif sélectionné ne peut initier de connexion Internet directe (les règles ne contiennent aucun ipBlock ouvert à 0.0.0.0/0 ou ::/0).
+- PostgreSQL n'accepte les connexions entrantes que depuis Clients, Catalogue et Keycloak sur TCP 5432 ; cette restriction est portée par les policies ingress existantes.
+- Prometheus initie les scrapes vers les pods ; ce trafic est couvert par les règles ingress des services et n'exige pas d'egress depuis les applications.
+- Le déploiement Kubernetes actuel ne contient pas de broker Kafka dans k8s/app. Kafka utilisé par Docker Compose n'est donc pas ajouté artificiellement à cette matrice. Si Kafka est déployé dans Kubernetes, son namespace, ses labels et ses ports devront être ajoutés explicitement avec des tests.
+- cert-manager, monitoring et kube-system ne sont pas isolés globalement par cette série de policies ; le périmètre est limité aux pods applicatifs collector et aux pods Traefik ciblés. Leur egress doit faire l'objet d'une analyse dédiée avant une politique cluster-wide.
+
+## Cas particulier du plan de contrôle Kubernetes
+
+Traefik utilise l'API Kubernetes pour observer les Ingress, Services, Endpoints et Secrets TLS. Le trafic vers le plan de contrôle hébergé sur le nœud dépend du traitement du trafic node/host-network par le CNI et n'est pas exprimé comme un flux vers un pod applicatif. La validation doit donc inclure le smoke test HTTPS/Ingress après application des policies, en plus des probes de connectivité ci-dessous. Ne pas considérer le routage validé sur la seule base du rendu YAML.
+
+## Vérification
+
+Sur un cluster Minikube démarré avec Calico et après déploiement :
+
+\`\`\`bash
+bash scripts/test-k8s-security.sh
+bash scripts/smoke-test-k8s-egress.sh
+bash scripts/smoke-test-k8s.sh
+\`\`\`
+
+Le test runtime crée puis supprime des pods BusyBox temporaires portant les labels réseau des workloads. Il vérifie les flux autorisés vers PostgreSQL/JWKS et les backends Traefik, puis l'échec attendu des connexions interdites. Il ne modifie ni les données applicatives ni les Deployments.
