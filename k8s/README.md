@@ -20,8 +20,8 @@ La Spring Cloud Gateway applicative n'est pas déployée sur Kubernetes ;
 elle reste utilisée dans Docker Compose et les tests associés.
 
 PostgreSQL, Keycloak, Clients, Catalogue, Chat et frontend restent internes au cluster.
-Le service Chat conserve les identifiants vendeur résolus côté Catalogue, jamais fournis par le navigateur.
-Prometheus collecte les métriques par ServiceMonitor.
+Le service Chat conserve les identifiants vendeur résolus côté Catalogue, jamais fournis par le navigateur. Le Job chat-db-bootstrap crée ou met à jour le rôle et la base Chat après le démarrage de PostgreSQL, sans supprimer le volume existant. La détection PII bloque les e-mails et numéros de téléphone identifiés ; le contenu refusé n'est pas persisté.
+Prometheus collecte aussi les métriques Chat via le ServiceMonitor Spring partagé.
 ```
 
 Aucun Ingress ne publie le dashboard Traefik, le port de management Keycloak, `/admin` ou les endpoints Actuator.
@@ -57,7 +57,7 @@ make -C k8s/app deploy
 
 Cette cible installe Calico si Minikube n'existe pas, puis cert-manager, Traefik, le certificat, les NetworkPolicies et les routes Traefik directes avant de déployer PostgreSQL, Keycloak, Clients, Catalogue et frontend. Elle supprime aussi l'ancienne release Helm Gateway si elle existe. Démarrer `minikube tunnel` dans un terminal séparé si le système le requiert.
 
-La stack de monitoring s'installe ensuite avec `./scripts/deploy-monitoring.sh`. Les ServiceMonitors de Clients, Catalogue et Traefik sont activés après la création du CRD par Prometheus Operator.
+La stack de monitoring s'installe ensuite avec `./scripts/deploy-monitoring.sh`. Les ServiceMonitors de Clients, Catalogue, Chat et Traefik sont activés après la création du CRD par Prometheus Operator.
 
 ## Cluster existant sans Calico
 
@@ -151,6 +151,8 @@ La procédure d'intégration, les en-têtes HTTP et les scénarios de vérificat
 
 Les versions et les paramètres sont suivis dans `k8s/securite/values-*.yaml`. Aucun chart ou workload Spring Cloud Gateway n'est déployé dans Kubernetes.
 
+La conception du service, les routes, les contrôles d'accès, le blocage PII et les limites sont décrits dans [docs/chat-securite-pii.md](../docs/chat-securite-pii.md).
+
 ## Contrôles de sécurité
 
 - Traefik ne publie ni son dashboard ni son port de management.
@@ -158,7 +160,7 @@ Les versions et les paramètres sont suivis dans `k8s/securite/values-*.yaml`. A
 - Traefik route explicitement `/api/clients/**` et `/api/catalogue/**` vers les Services métier ; le préfixe `/api` est retiré. Aucun endpoint Actuator n'est publié.
 - Les middlewares appliquent HSTS, nosniff, anti-framing, Referrer-Policy, une CSP pour le frontend, le CORS restreint au frontend, une limite de débit et une taille maximale de corps sur l'API.
 - Clients et Catalogue vérifient les JWT et rôles ; la règle réseau autorise uniquement Traefik et Prometheus à joindre leurs ports HTTP. Keycloak est aussi accessible par les services métier pour la validation JWKS.
-- Calico est obligatoire pour l'application effective des NetworkPolicies. Chat n'accepte les connexions que depuis Traefik/monitoring et sort uniquement vers DNS, PostgreSQL, Keycloak et Catalogue. Les règles egress globales des autres workloads sont détaillées dans la PR sécurité.
+- Calico est obligatoire pour l'application effective des NetworkPolicies. Chat n'accepte les connexions que depuis Traefik/monitoring ; il sort uniquement vers DNS, PostgreSQL, Keycloak et Catalogue. Les règles réciproques n'autorisent Catalogue et Keycloak à recevoir ces appels que depuis le pod Chat. Les règles egress globales des autres workloads sont détaillées dans la PR sécurité.
 - Les conteneurs Clients et Catalogue utilisent UID/GID 10001, `runAsNonRoot`, un filesystem racine en lecture seule, `seccompProfile: RuntimeDefault`, aucune élévation de privilèges et aucune capability Linux.
 
 ## Vérification d'accès API
