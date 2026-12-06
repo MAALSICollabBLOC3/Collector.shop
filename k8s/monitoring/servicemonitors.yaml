@@ -21,7 +21,7 @@
 #  Ces ServiceMonitors ne trouvent rien tant que l'application ne remplit
 #  pas les conditions suivantes :
 #
-#  Services Spring Boot (clients et catalogue ; la gateway est suivie par son chart) :
+#  Services Spring Boot (clients et catalogue) :
 #    - Service Kubernetes dans le namespace "collector", avec :
 #        labels:  app.kubernetes.io/name: <clients|catalogue>
 #                 app.kubernetes.io/part-of: collector-shop
@@ -39,7 +39,7 @@
 # =============================================================================
 
 ---
-# Services clients et catalogue : un ServiceMonitor commun. Le chart Helm de la Gateway crée le sien.
+# Services métier exposés par Traefik : un ServiceMonitor commun.
 # Un nouveau service (ex. catalogue) est pris en compte automatiquement dès que
 # son Service porte les bons labels.
 apiVersion: monitoring.coreos.com/v1

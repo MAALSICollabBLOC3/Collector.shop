@@ -4,7 +4,7 @@
 #  Profil Spring "docker" : il pointe déjà vers postgres:5432 et keycloak:8080,
 #  qui sont aussi les noms des Services Kubernetes. Seul l'issuer change :
 #  c'est l'adresse publique de Keycloak, écrite dans les tokens.
-#  Joignable uniquement dans le cluster (pas d'Ingress) : on passe par la gateway.
+#  Joignable via Traefik ; validation JWT et rôles conservés dans le service.
 # =============================================================================
 apiVersion: v1
 kind: Service
@@ -36,6 +36,13 @@ spec:
       labels:
         app.kubernetes.io/name: clients
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: clients
           # Tag fixé dans kustomization.yaml (images:)
@@ -59,8 +66,11 @@ spec:
             - name: CLIENTS_DB_PASSWORD
               valueFrom:
                 secretKeyRef: { name: collector-secrets, key: CLIENTS_DB_PASSWORD }
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
           # Démarrage JVM + migrations Flyway : jusqu'à 3 min
           startupProbe:
@@ -76,4 +86,10 @@ spec:
             failureThreshold: 4
           resources:
             requests: { cpu: 200m, memory: 384Mi }
-            limits: { memory: 768Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

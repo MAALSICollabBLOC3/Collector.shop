@@ -5,7 +5,8 @@ metadata:
   namespace: collector
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: collector-security-headers@kubernetescrd,collector-api-rate-limit@kubernetescrd,collector-api-buffering@kubernetescrd
+    traefik.ingress.kubernetes.io/router.priority: "100"
+    traefik.ingress.kubernetes.io/router.middlewares: collector-security-headers@kubernetescrd,collector-api-cors@kubernetescrd,collector-api-rate-limit@kubernetescrd,collector-api-buffering@kubernetescrd,collector-api-strip-prefix@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
@@ -15,11 +16,25 @@ spec:
     - host: collector.localhost
       http:
         paths:
-          - path: /api
+          - path: /api/clients
             pathType: Prefix
             backend:
               service:
-                name: gateway
+                name: clients
+                port:
+                  name: http
+          - path: /api/catalogue
+            pathType: Prefix
+            backend:
+              service:
+                name: catalogue
+                port:
+                  name: http
+          - path: /api/publicite/partenaires
+            pathType: Prefix
+            backend:
+              service:
+                name: catalogue
                 port:
                   name: http
 ---
@@ -30,6 +45,7 @@ metadata:
   namespace: collector
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.priority: "1"
     traefik.ingress.kubernetes.io/router.middlewares: collector-security-headers@kubernetescrd,collector-frontend-csp@kubernetescrd
 spec:
   ingressClassName: traefik

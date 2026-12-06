@@ -1,6 +1,6 @@
 # =============================================================================
 # Application Collector.shop sur Minikube avec Calico et Traefik.
-# Le socle cert-manager / Traefik / Gateway est installé par k8s/securite.
+# Traefik expose directement les services métier ; aucune Gateway applicative n'est déployée dans Kubernetes.
 # =============================================================================
 
 SHELL         := /bin/bash
@@ -64,14 +64,14 @@ config: namespace
 	$(KUBECTL) create configmap postgres-init --from-file="$(REPO_ROOT)/database/init" --dry-run=client -o yaml | kubectl apply -f -
 	$(KUBECTL) create configmap keycloak-realm --from-file="$(REPO_ROOT)/keycloak/realm-export.json" --dry-run=client -o yaml | kubectl apply -f -
 
-## Applique PostgreSQL, Keycloak, clients et frontend (Gateway et Ingress sont gérés par Helm/Traefik)
+## Applique PostgreSQL, Keycloak, Clients, Catalogue et frontend (routes gérées par Traefik)
 apply: secrets config
 	kubectl apply -k $(APP_DIR)
 
 ## Attend les déploiements et StatefulSet applicatifs
 wait:
 	$(KUBECTL) rollout status statefulset/postgres --timeout=$(WAIT_TIMEOUT)
-	for d in keycloak clients catalogue gateway frontend; do
+	for d in keycloak clients catalogue frontend; do
 		$(KUBECTL) rollout status deployment/$$d --timeout=$(WAIT_TIMEOUT)
 	done
 
@@ -84,7 +84,7 @@ deploy: minikube
 status:
 	$(KUBECTL) get pods,svc,ingress,pvc,networkpolicy -o wide
 
-## Affiche les derniers logs d'un composant : make logs APP=gateway
+## Affiche les derniers logs d'un composant : make logs APP=clients
 logs:
 	$(KUBECTL) logs -l app.kubernetes.io/name=$(APP) --tail=100 --all-containers
 

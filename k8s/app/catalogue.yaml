@@ -32,6 +32,13 @@ spec:
       labels:
         app.kubernetes.io/name: catalogue
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: catalogue
           image: ghcr.io/maalsicollabbloc3/collector-catalogue
@@ -71,6 +78,7 @@ spec:
           # L'image exécute USER collector (voir services/catalogue/Dockerfile).
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL

@@ -25,8 +25,9 @@ WORKDIR /app
 # Correctifs de sécurité des paquets système (l'image de base peut avoir quelques jours
 # de retard sur les correctifs Alpine), puis utilisateur dédié : jamais de root.
 RUN apk upgrade --no-cache \
- && addgroup -S collector && adduser -S collector -G collector
-USER collector
+ && addgroup -S -g 10001 collector \
+ && adduser -S -D -H -u 10001 -G collector collector
+USER 10001:10001
 
 COPY --from=build --chown=collector:collector /app/app.jar app.jar
 
