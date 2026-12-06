@@ -72,3 +72,72 @@ jobs:
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
             -Dsonar.java.libraries=${{ env.CACHE_MAVEN }}/**/*.jar
+
+      # Donne les critères précis lorsqu'une Quality Gate refuse le PR.
+      # Le token reste dans l'environnement et n'est jamais imprimé.
+      - name: Diagnostic Quality Gate Sonar
+        if: always()
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PR_NUMBER:-}" ] || [ -z "${SONAR_TOKEN:-}" ]; then
+            echo "Diagnostic Sonar indisponible : numéro de PR ou secret absent."
+            exit 0
+          fi
+          url="https://sonarcloud.io/api/qualitygates/project_status?projectKey=MAALSICollabBLOC3_Collector.shop&pullRequest=${PR_NUMBER}"
+          auth_header=$(printf '%s:' "$SONAR_TOKEN" | base64 | tr -d '\n')
+          response=$(curl --silent --show-error --fail --header "Authorization: Basic $auth_header" "$url") || {
+            unset auth_header
+            echo "L'API Quality Gate n'a pas renvoyé de détail exploitable."
+            exit 0
+          }
+          unset auth_header
+          echo "$response" | jq '{
+            status: .projectStatus.status,
+            failedConditions: [
+              .projectStatus.conditions[]
+              | select(.status != "OK")
+              | {
+                  metric: .metricKey,
+                  status: .status,
+                  comparator: .comparator,
+                  threshold: .errorThreshold,
+                  actual: .actualValue
+                }
+            ]
+          }'
+          auth_header=$(printf '%s:' "$SONAR_TOKEN" | base64 | tr -d '\n')
+          issues_url="https://sonarcloud.io/api/issues/search?componentKeys=MAALSICollabBLOC3_Collector.shop&pullRequest=${PR_NUMBER}&types=BUG,VULNERABILITY&ps=100"
+          issues=$(curl --silent --show-error --fail --header "Authorization: Basic $auth_header" "$issues_url") || issues='{"issues":[],"total":0}'
+          echo "$issues" | jq '{
+            total: .total,
+            issues: [
+              .issues[]?
+              | {
+                  type: .type,
+                  severity: .severity,
+                  rule: .rule,
+                  component: .component,
+                  line: .line,
+                  message: .message,
+                  status: .status
+                }
+            ]
+          }'
+          measures_url="https://sonarcloud.io/api/measures/component_tree?component=MAALSICollabBLOC3_Collector.shop&pullRequest=${PR_NUMBER}&metricKeys=new_coverage,uncovered_lines,new_uncovered_lines,lines_to_cover,new_lines_to_cover&qualifiers=FIL&ps=40"
+          measures=$(curl --silent --show-error --fail --header "Authorization: Basic $auth_header" "$measures_url") || measures='{"components":[]}'
+          echo "$measures" | jq '{
+            files: [
+              .components[]?
+              | {
+                  path: .path,
+                  measures: [
+                    .measures[]?
+                    | {metric: .metric, value: .value, period: .period}
+                  ]
+                }
+              ]
+          }'
+          unset auth_header
