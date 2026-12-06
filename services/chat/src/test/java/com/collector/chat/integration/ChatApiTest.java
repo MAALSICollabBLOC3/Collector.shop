@@ -74,14 +74,12 @@ class ChatApiTest {
         UUID buyerId = UUID.randomUUID();
         mockMvc.perform(post("/chat/conversations")
                         .with(user(buyerId, "ACHETEUR"))
-                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/chat/conversations")
                         .with(user(buyerId, "ACHETEUR"))
-                        .with(csrfToken())
                         .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -131,7 +129,6 @@ class ChatApiTest {
         assertEquals(1, conversations.count());
 
         mockMvc.perform(get("/chat/conversations").with(user(buyerId, "ACHETEUR")))
-                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(conversationId));
     }
@@ -155,27 +152,23 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.message.mine").value(true));
 
         mockMvc.perform(get("/chat/unread-count").with(user(sellerId, "VENDEUR")))
-                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1));
 
         mockMvc.perform(get("/chat/conversations/" + conversationId + "/messages")
                         .with(user(sellerId, "VENDEUR")))
-                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.messages[0].content")
                         .value("Bonjour, l'article est-il toujours disponible ?"))
                 .andExpect(jsonPath("$.messages[0].mine").value(false));
 
         mockMvc.perform(get("/chat/unread-count").with(user(sellerId, "VENDEUR")))
-                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0));
 
         UUID attackerId = UUID.randomUUID();
         mockMvc.perform(get("/chat/conversations/" + conversationId + "/messages")
                         .with(user(attackerId, "ACHETEUR")))
-                        .with(csrfToken())
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/chat/conversations/" + conversationId + "/messages")
                         .with(user(attackerId, "ACHETEUR"))

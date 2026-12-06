@@ -61,6 +61,7 @@ describe('ChatApiService', () => {
 
     const request = http.expectOne('https://collector.test/api/chat/conversations/conversation-1/messages');
     expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBe(true);
     expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-test-token');
     expect(request.request.body).toEqual({ content: 'Bonjour' });
     request.flush({ accepted: true, warning: null, detectedTypes: [], message: null });
