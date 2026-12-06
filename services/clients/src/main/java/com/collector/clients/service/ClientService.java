@@ -1,9 +1,12 @@
 package com.collector.clients.service;
 
+import com.collector.clients.dto.JetonPubliciteResponse;
+import com.collector.clients.dto.ModifierConsentementPubliciteRequest;
 import com.collector.clients.dto.ModifierInteretsRequest;
 import com.collector.clients.dto.ModifierProfilRequest;
 import com.collector.clients.dto.ProfilResponse;
 import com.collector.clients.exception.CompteSuspenduException;
+import com.collector.clients.exception.ConsentementPubliciteRequisException;
 import com.collector.clients.exception.PseudoDejaPrisException;
 import com.collector.clients.mapper.ClientMapper;
 import com.collector.clients.model.Client;
@@ -19,9 +22,11 @@ public class ClientService {
     private static final String LANGUE_PAR_DEFAUT = "fr";
 
     private final ClientRepository clientRepository;
+    private final JetonAudienceService jetonAudienceService;
 
-    public ClientService(ClientRepository clientRepository) {
+    public ClientService(ClientRepository clientRepository, JetonAudienceService jetonAudienceService) {
         this.clientRepository = clientRepository;
+        this.jetonAudienceService = jetonAudienceService;
     }
 
     /** Renvoie le profil de la personne connectée, créé automatiquement à sa première visite. */
@@ -48,6 +53,24 @@ public class ClientService {
         client.remplacerInterets(demande.interets());
         clientRepository.saveAndFlush(client);
         return ClientMapper.versProfil(client, identite);
+    }
+
+    @Transactional
+    public ProfilResponse modifierConsentementPublicite(IdentiteConnectee identite,
+                                                         ModifierConsentementPubliciteRequest demande) {
+        Client client = chargerOuCreer(identite);
+        client.modifierConsentementPublicite(Boolean.TRUE.equals(demande.autorise()));
+        clientRepository.saveAndFlush(client);
+        return ClientMapper.versProfil(client, identite);
+    }
+
+    @Transactional
+    public JetonPubliciteResponse creerJetonPublicite(IdentiteConnectee identite) {
+        Client client = chargerOuCreer(identite);
+        if (!client.isConsentementPublicite()) {
+            throw new ConsentementPubliciteRequisException();
+        }
+        return jetonAudienceService.creer(client.getInterets());
     }
 
     private Client chargerOuCreer(IdentiteConnectee identite) {

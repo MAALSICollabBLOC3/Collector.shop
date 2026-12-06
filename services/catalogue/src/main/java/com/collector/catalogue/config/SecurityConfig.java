@@ -20,21 +20,17 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // CSRF désactivé volontairement : API sans état, sans cookie de session ;
-                // le token est envoyé dans l'en-tête Authorization (un site tiers ne peut pas
-                // l'ajouter à une requête), donc pas d'exposition au CSRF.
-                // Alerte CodeQL « Disabled Spring CSRF protection » = faux positif pour ce cas.
+                // API sans état : pas de cookie de session, token dans Authorization.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // Pas de CORS ici : le navigateur ne parle qu'à la gateway, qui le gère.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
-                        // Métriques lues par Prometheus (le service n'est pas exposé hors du cluster)
                         .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
-                        // Exigence du sujet : le catalogue est consultable sans compte
+                        // L'API partenaire s'authentifie avec sa propre clé X-Partner-Key.
+                        // Elle ne reçoit pas de données de profil sans jeton d'audience consenti.
+                        .requestMatchers(HttpMethod.GET, "/publicite/partenaires/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/catalogue/categories", "/catalogue/articles",
                                 "/catalogue/articles/*").permitAll()
-                        // Gestion de ses articles : réservée aux vendeurs
                         .requestMatchers("/catalogue/mes-articles").hasRole("VENDEUR")
                         .requestMatchers(HttpMethod.POST, "/catalogue/articles").hasRole("VENDEUR")
                         .requestMatchers(HttpMethod.PUT, "/catalogue/articles/*").hasRole("VENDEUR")

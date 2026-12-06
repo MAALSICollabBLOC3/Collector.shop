@@ -1,6 +1,5 @@
 # Profil "docker" : le service tourne dans docker-compose.
-# Seules les adresses changent : les conteneurs se joignent par leur nom.
-# Les secrets arrivent par variables d'environnement.
+# Les secrets sont injectés depuis docker/.env ou un Secret Kubernetes.
 spring:
   datasource:
     url: jdbc:postgresql://postgres:5432/catalogue
@@ -9,7 +8,12 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # L'issuer reste l'adresse publique (celle écrite dans le token)...
           issuer-uri: http://localhost:8180/realms/collector
-          # ...mais les clés sont récupérées par le réseau interne Docker.
           jwk-set-uri: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+
+publicite:
+  token-secret: ${PUBLICITE_TOKEN_SECRET:}
+  partenaire:
+    id: ${PUBLICITE_PARTNER_ID:collector-demo}
+    api-key: ${PUBLICITE_PARTNER_API_KEY:}
+  frontend-url: ${PUBLICITE_FRONTEND_URL:http://localhost:4200}

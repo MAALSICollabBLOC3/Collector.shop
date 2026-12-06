@@ -18,6 +18,8 @@ const PROFIL: ProfilModele = {
   roles: ['ACHETEUR'],
   estVendeur: false,
   dateInscription: '2026-12-01T10:00:00Z',
+  consentementPublicite: false,
+  dateConsentementPublicite: null,
 };
 
 describe('Profil', () => {
@@ -28,6 +30,7 @@ describe('Profil', () => {
     charger: vi.fn(),
     modifierProfil: vi.fn(),
     modifierInterets: vi.fn(),
+    modifierConsentementPublicite: vi.fn(),
   };
 
   beforeEach(() => {
@@ -56,6 +59,7 @@ describe('Profil', () => {
 
     expect(page.querySelector<HTMLInputElement>('#pseudo')!.value).toBe('alice-collec');
     expect(page.querySelector<HTMLInputElement>('#interet-baskets')!.checked).toBe(true);
+    expect(page.querySelector<HTMLInputElement>('#consentement-publicite')!.checked).toBe(false);
   });
 
   it('refuse un pseudo contenant un email sans rien envoyer au serveur', async () => {
@@ -84,6 +88,29 @@ describe('Profil', () => {
     expect(page.textContent).toContain('Profil enregistré.');
   });
 
+  it('n active pas la publicité personnalisée sans choix explicite', async () => {
+    const { page } = await afficher();
+
+    expect(page.querySelector<HTMLInputElement>('#consentement-publicite')!.checked).toBe(false);
+    expect(page.textContent).toContain('désactivée par défaut');
+    expect(store.modifierConsentementPublicite).not.toHaveBeenCalled();
+  });
+
+  it('enregistre explicitement le consentement publicitaire', async () => {
+    const profilAvecConsentement = { ...PROFIL, consentementPublicite: true,
+      dateConsentementPublicite: '2026-12-06T10:00:00Z' };
+    store.modifierConsentementPublicite.mockReturnValue(of(profilAvecConsentement));
+    const { fixture, page } = await afficher();
+
+    page.querySelector<HTMLInputElement>('#consentement-publicite')!.click();
+    page.querySelector<HTMLButtonElement>('[aria-labelledby="titre-publicite"] .bouton')!.click();
+    await fixture.whenStable();
+
+    expect(store.modifierConsentementPublicite).toHaveBeenCalledWith(true);
+    expect(page.textContent).toContain('Votre consentement est enregistré');
+    expect(page.querySelector<HTMLInputElement>('#consentement-publicite')!.checked).toBe(true);
+  });
+
   it('affiche un message clair si le pseudo est déjà pris', async () => {
     store.modifierProfil.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
     const { fixture, page } = await afficher();
@@ -99,8 +126,7 @@ describe('Profil', () => {
     const { fixture, page } = await afficher();
 
     page.querySelector<HTMLInputElement>('#interet-vinyles')!.click();
-    const boutons = page.querySelectorAll<HTMLButtonElement>('button');
-    boutons[boutons.length - 1].click();
+    page.querySelector<HTMLButtonElement>('[aria-labelledby="titre-interets"] .bouton')!.click();
     await fixture.whenStable();
 
     expect(store.modifierInterets).toHaveBeenCalledWith(

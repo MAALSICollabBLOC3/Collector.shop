@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public interface ArticleRepository extends JpaRepository<Article, UUID> {
@@ -18,6 +19,9 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
 
     @EntityGraph(attributePaths = "categorie")
     Page<Article> findByStatutAndCategorieCode(StatutArticle statut, String categorie, Pageable pageable);
+
+    @EntityGraph(attributePaths = "categorie")
+    Page<Article> findByStatutAndCategorieCodeIn(StatutArticle statut, Set<String> categories, Pageable pageable);
 
     @EntityGraph(attributePaths = "categorie")
     List<Article> findByVendeurIdOrderByCreeLeDesc(UUID vendeurId);

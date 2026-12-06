@@ -12,9 +12,13 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -32,7 +36,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Teste l'API de bout en bout (sécurité, validation, base PostgreSQL réelle via Testcontainers).
  * Le JWT est simulé : la vérification de signature auprès de Keycloak est testée en bout en bout.
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "publicite.token-secret=test-key-not-secret-test-key-not-secret",
+        "publicite.partenaire.id=site-demo",
+        "publicite.partenaire.api-key=partner-test-key-not-secret-partner-key",
+        "publicite.frontend-url=http://localhost:4200"
+})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class CatalogueApiTest {
@@ -98,6 +107,66 @@ class CatalogueApiTest {
     void unArticleInexistantRenvoie404() throws Exception {
         mockMvc.perform(get("/catalogue/articles/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void apiPartenaireExigeUneCleValideEtNeMetPasLesReponsesEnCache() throws Exception {
+        mockMvc.perform(get("/publicite/partenaires/site-demo/annonces"))
+                .andExpect(status().isUnauthorized());
+
+        String titre = "Annonce partenaire " + UUID.randomUUID().toString().replaceAll("[0-9-]", "");
+        mettreEnVente(UUID.randomUUID(), titre);
+
+        mockMvc.perform(get("/publicite/partenaires/site-demo/annonces")
+                        .header("X-Partner-Key", "mauvaise-cle"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/publicite/partenaires/inconnu/annonces")
+                        .header("X-Partner-Key", "partner-test-key-not-secret-partner-key"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/publicite/partenaires/site-demo/annonces")
+                        .header("X-Partner-Key", "partner-test-key-not-secret-partner-key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.modeCiblage").value("CONTEXTUEL"))
+                .andExpect(jsonPath("$.annonces[0].titre").value(titre))
+                .andExpect(jsonPath("$.annonces[0].urlDestination").value("http://localhost:4200/catalogue"))
+                .andExpect(jsonPath("$.annonces[0].vendeurId").doesNotExist());
+    }
+
+    @Test
+    void annoncesCibleesUtilisentLesCentresDInteretDuJetonSigne() throws Exception {
+        String suffixe = UUID.randomUUID().toString().replaceAll("[0-9-]", "");
+        String titreBaskets = "Basket " + suffixe;
+        String titreVinyle = "Vinyle " + suffixe;
+        mettreEnVenteCategorie(UUID.randomUUID(), titreBaskets, "baskets");
+        mettreEnVenteCategorie(UUID.randomUUID(), titreVinyle, "vinyles");
+
+        mockMvc.perform(get("/publicite/partenaires/site-demo/annonces")
+                        .header("X-Partner-Key", "partner-test-key-not-secret-partner-key")
+                        .header("X-Collector-Audience-Token", jetonAudience("vinyles")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.modeCiblage").value("CENTRES_INTERET"))
+                .andExpect(jsonPath("$.annonces[0].titre").value(titreVinyle))
+                .andExpect(jsonPath("$.annonces[*].titre", hasItem(titreBaskets)));
+    }
+
+    @Test
+    void unJetonAudienceExpireOuModifieEstRefuse() throws Exception {
+        String expire = jetonAudienceExpire("baskets");
+        mockMvc.perform(get("/publicite/partenaires/site-demo/annonces")
+                        .header("X-Partner-Key", "partner-test-key-not-secret-partner-key")
+                        .header("X-Collector-Audience-Token", expire))
+                .andExpect(status().isUnauthorized());
+
+        String[] segments = jetonAudience("baskets").split("\\.");
+        String signatureAlteree = (segments[2].charAt(0) == 'A' ? "B" : "A") + segments[2].substring(1);
+        String jetonAlteree = segments[0] + "." + segments[1] + "." + signatureAlteree;
+        mockMvc.perform(get("/publicite/partenaires/site-demo/annonces")
+                        .header("X-Partner-Key", "partner-test-key-not-secret-partner-key")
+                        .header("X-Collector-Audience-Token", jetonAlteree))
+                .andExpect(status().isUnauthorized());
     }
 
     // ----- Droits ----------------------------------------------------------------
@@ -225,6 +294,44 @@ class CatalogueApiTest {
                 .andExpect(header().exists("Location"))
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(reponse, "$.id");
+    }
+
+    private String mettreEnVenteCategorie(UUID vendeur, String titre, String categorie) throws Exception {
+        String reponse = mockMvc.perform(post("/catalogue/articles").with(vendeur(vendeur))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"titre": "%s", "description": "Objet de collection en très bon état.",
+                                 "prixCentimes": 1000, "categorie": "%s", "etat": "TRES_BON"}
+                                """.formatted(titre, categorie)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(reponse, "$.id");
+    }
+
+    private static String jetonAudience(String... interets) throws Exception {
+        return construireJeton(interets, System.currentTimeMillis() / 1000 + 300);
+    }
+
+    private static String jetonAudienceExpire(String... interets) throws Exception {
+        return construireJeton(interets, System.currentTimeMillis() / 1000 - 30);
+    }
+
+    private static String construireJeton(String[] interets, long expiration) throws Exception {
+        String header = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                "{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
+        String categories = java.util.Arrays.stream(interets)
+                .map(code -> "\"" + code + "\"")
+                .collect(java.util.stream.Collectors.joining(","));
+        String payload = "{\"iss\":\"collector-clients\",\"aud\":\"collector-publicite\","
+                + "\"exp\":" + expiration + ",\"jti\":\"" + UUID.randomUUID() + "\","
+                + "\"interets\":[" + categories + "]}";
+        String contenu = header + "." + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("test-key-not-secret-test-key-not-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                mac.doFinal(contenu.getBytes(StandardCharsets.UTF_8)));
+        return contenu + "." + signature;
     }
 
     private static JwtRequestPostProcessor vendeur(UUID id) {

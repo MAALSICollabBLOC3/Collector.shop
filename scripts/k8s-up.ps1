@@ -364,20 +364,35 @@ Write-Ok 'Calico et addons metrics-server/dashboard prêts'
 # =============================================================================
 #  4. Secrets (docker/.env)
 # =============================================================================
-Write-Etape '4/7 Secrets'
+Write-Etape '4/8 Secrets'
 $envFile = Join-Path $RepoRoot 'docker\.env'
 if (Test-Path $envFile) {
-    Write-Ok 'docker/.env présent (conservé)'
+    $contenu = Get-Content $envFile -Raw
+    # Mise à niveau sans écraser les mots de passe déjà configurés : les deux
+    # nouvelles clés publicitaires doivent faire au moins 32 caractères.
+    foreach ($nom in @('PUBLICITE_TOKEN_SECRET', 'PUBLICITE_PARTNER_API_KEY')) {
+        $match = [regex]::Match($contenu, "(?m)^$nom=(.*)$")
+        if (-not $match.Success -or $match.Groups[1].Value.Trim().Length -lt 32 -or $match.Groups[1].Value.Trim().StartsWith('change-me')) {
+            $secret = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+            if ($match.Success) {
+                $contenu = [regex]::Replace($contenu, "(?m)^$nom=.*$", "$nom=$secret")
+            } else {
+                $contenu = $contenu.TrimEnd() + "`r`n$nom=$secret`r`n"
+            }
+        }
+    }
+    # UTF-8 SANS BOM : kubectl lit correctement la première clé
+    [IO.File]::WriteAllText($envFile, $contenu, (New-Object Text.UTF8Encoding($false)))
+    Write-Ok 'docker/.env conservé ; secrets publicitaires absents ou trop courts complétés'
 } else {
-    # Même principe que la CI (images.yml) : mots de passe aléatoires
+    # Même principe que la CI : chaque placeholder reçoit un secret aléatoire.
     $exemple = Get-Content (Join-Path $RepoRoot 'docker\.env.example') -Raw
     $contenu = [regex]::Replace($exemple, 'change-me[A-Za-z0-9-]*', {
         param($m)
-        -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ })
+        -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
     })
-    # UTF-8 SANS BOM : sinon la première clé serait illisible pour kubectl
     [IO.File]::WriteAllText($envFile, $contenu, (New-Object Text.UTF8Encoding($false)))
-    Write-Ok 'docker/.env créé avec des mots de passe aléatoires (jamais commité)'
+    Write-Ok 'docker/.env créé avec des secrets aléatoires (48 caractères, jamais commité)'
 }
 
 # =============================================================================

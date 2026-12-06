@@ -18,6 +18,8 @@ public record ProfilResponse(
         Set<String> interets,
         Set<String> roles,
         boolean estVendeur,
-        Instant dateInscription
+        Instant dateInscription,
+        boolean consentementPublicite,
+        Instant dateConsentementPublicite
 ) {
 }

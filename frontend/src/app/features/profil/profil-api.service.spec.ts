@@ -31,6 +31,22 @@ describe('ProfilApiService', () => {
     expect(http.expectOne('http://gateway/api/clients/me').request.method).toBe('GET');
   });
 
+  it('enregistre le consentement publicitaire de manière explicite', () => {
+    service.modifierConsentementPublicite(true).subscribe();
+    const requete = http.expectOne('http://gateway/api/clients/me/consentement-publicite');
+
+    expect(requete.request.method).toBe('PUT');
+    expect(requete.request.body).toEqual({ autorise: true });
+  });
+
+  it('demande un jeton temporaire uniquement pour le parcours authentifié', () => {
+    service.creerJetonPublicite().subscribe();
+    const requete = http.expectOne('http://gateway/api/clients/me/jeton-publicite');
+
+    expect(requete.request.method).toBe('POST');
+    expect(requete.request.body).toEqual({});
+  });
+
   it('envoie les centres d’intérêt au format attendu par le service', () => {
     service.modifierInterets(['baskets', 'vinyles']).subscribe();
     const requete = http.expectOne('http://gateway/api/clients/me/interets');

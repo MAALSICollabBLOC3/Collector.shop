@@ -48,6 +48,12 @@ public class Client {
     @Column(name = "interet", nullable = false, length = 50)
     private Set<String> interets = new HashSet<>();
 
+    @Column(name = "consentement_publicite", nullable = false)
+    private boolean consentementPublicite;
+
+    @Column(name = "date_consentement_publicite")
+    private Instant dateConsentementPublicite;
+
     @Column(name = "date_inscription", nullable = false, updatable = false)
     private Instant dateInscription;
 
@@ -75,6 +81,12 @@ public class Client {
         this.interets.addAll(nouveauxInterets);
     }
 
+    /** Le consentement est facultatif, explicite et révocable à tout moment. */
+    public void modifierConsentementPublicite(boolean autorise) {
+        this.consentementPublicite = autorise;
+        this.dateConsentementPublicite = autorise ? Instant.now() : null;
+    }
+
     public boolean estSuspendu() {
         return statut == StatutClient.SUSPENDU;
     }
@@ -86,6 +98,8 @@ public class Client {
     public String getLangue() { return langue; }
     public StatutClient getStatut() { return statut; }
     public Set<String> getInterets() { return Set.copyOf(interets); }
+    public boolean isConsentementPublicite() { return consentementPublicite; }
+    public Instant getDateConsentementPublicite() { return dateConsentementPublicite; }
     public Instant getDateInscription() { return dateInscription; }
     public Instant getDateMiseAJour() { return dateMiseAJour; }
 }

@@ -99,4 +99,45 @@
       }
     </div>
   </section>
+
+  <section class="carte" aria-labelledby="titre-publicite">
+    <h2 id="titre-publicite">Publicité personnalisée sur les sites partenaires</h2>
+    <p>
+      Cette option est désactivée par défaut. En l'activant, vous acceptez que vos
+      seuls codes de centres d'intérêt soient utilisés pour sélectionner des annonces
+      Collector.shop affichées chez les partenaires autorisés.
+    </p>
+    <p class="aide">
+      Votre nom, votre e-mail, votre identifiant et votre historique de navigation ne sont pas transmis.
+      Un jeton signé de courte durée (10 minutes maximum) ne contient que les catégories consenties.
+      Sans consentement, les partenaires reçoivent uniquement des annonces contextuelles.
+      Vous pouvez retirer votre accord à tout moment.
+    </p>
+
+    <div class="champ choix-consentement">
+      <input id="consentement-publicite" type="checkbox"
+             [checked]="consentementPubliciteChoisi()"
+             (change)="basculerConsentementPublicite($any($event.target).checked)" />
+      <label for="consentement-publicite">
+        J'accepte l'utilisation de mes centres d'intérêt pour personnaliser les publicités sur les sites partenaires.
+      </label>
+    </div>
+
+    @if (profil.consentementPublicite && profil.dateConsentementPublicite) {
+      <p class="aide">Consentement enregistré le {{ profil.dateConsentementPublicite | date: 'medium' }}.</p>
+    } @else {
+      <p class="aide">Aucun ciblage publicitaire par centres d'intérêt n'est activé sur votre compte.</p>
+    }
+
+    <button type="button" class="bouton" [disabled]="envoiEnCours()"
+            (click)="enregistrerConsentementPublicite()">
+      Enregistrer mon choix
+    </button>
+
+    <div aria-live="polite" class="etat">
+      @if (etatConsentementPublicite(); as etat) {
+        <p [class]="'alerte ' + etat.type">{{ etat.message }}</p>
+      }
+    </div>
+  </section>
 }

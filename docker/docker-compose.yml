@@ -80,6 +80,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       CLIENTS_DB_PASSWORD: ${CLIENTS_DB_PASSWORD}
+      PUBLICITE_TOKEN_SECRET: ${PUBLICITE_TOKEN_SECRET:?à définir dans docker/.env}
     # Aucun port publié : le service n'est joignable que via la gateway.
     depends_on:
       postgres:
@@ -95,6 +96,10 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD}
+      PUBLICITE_TOKEN_SECRET: ${PUBLICITE_TOKEN_SECRET:?à définir dans docker/.env}
+      PUBLICITE_PARTNER_API_KEY: ${PUBLICITE_PARTNER_API_KEY:?à définir dans docker/.env}
+      PUBLICITE_PARTNER_ID: ${PUBLICITE_PARTNER_ID:-collector-demo}
+      PUBLICITE_FRONTEND_URL: ${PUBLICITE_FRONTEND_URL:-http://localhost:4200}
     # Aucun port publié : le service n'est joignable que via la gateway.
     depends_on:
       postgres:
