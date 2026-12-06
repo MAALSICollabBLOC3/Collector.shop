@@ -67,7 +67,12 @@ class ChatApiTest {
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie()
-                        .exists("XSRF-TOKEN"));
+                        .exists("XSRF-TOKEN"))
+                .andExpect(result -> {
+                    Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
+                    assertTrue(cookie != null && cookie.isHttpOnly(),
+                            "Le cookie CSRF doit rester inaccessible au JavaScript");
+                });
     }
 
     @Test

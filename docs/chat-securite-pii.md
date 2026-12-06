@@ -10,6 +10,7 @@ Le service Chat fournit des conversations rattachées à un article entre un ach
 - Seul un utilisateur portant le rôle ACHETEUR peut créer une conversation.
 - Le serveur demande au Catalogue l'article actif, son titre et l'identifiant du vendeur via GET /internal/chat/articles/{id}/participants.
 - Catalogue n'accepte cet appel interne qu'avec X-Chat-Internal-Token (au moins 32 caractères, comparé en temps constant). Ce secret est conservé dans les secrets locaux/CI/Kubernetes, jamais dans le frontend.
+- Les mutations Chat sont protégées par double-submit CSRF : cookie XSRF-TOKEN HttpOnly et SameSite=Lax, en-tête X-XSRF-TOKEN. Le token est remis au SPA via GET /chat/csrf en JSON ; Angular le garde en mémoire et ne lit jamais le cookie.
 - Le point interne /internal/chat/** n'est pas publié par les routes Traefik ni par la Gateway. La NetworkPolicy n'autorise le pod Chat à appeler Catalogue et Keycloak que sur les ports nécessaires.
 - Chaque lecture d'historique et chaque envoi est filtré par conversationId ET par buyerId ou sellerId. Une conversation absente et une conversation appartenant à un tiers renvoient toutes deux 404 pour ne pas révéler leur existence.
 - Un utilisateur ne peut pas ouvrir une conversation avec son propre article. La paire article/acheteur est unique.

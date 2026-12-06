@@ -17,8 +17,11 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        CookieCsrfTokenRepository csrfRepository = new CookieCsrfTokenRepository();
         csrfRepository.setCookiePath("/");
+        // Angular reçoit le token via le JSON de /chat/csrf, pas en lisant le cookie.
+        // Le cookie reste donc HttpOnly et n'est pas accessible depuis JavaScript.
+        csrfRepository.setCookieCustomizer(cookie -> cookie.httpOnly(true).sameSite("Lax"));
 
         http.csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
