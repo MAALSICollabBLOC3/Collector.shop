@@ -1,6 +1,7 @@
 package com.collector.chat.integration;
 
 import com.collector.chat.TestcontainersConfiguration;
+import jakarta.servlet.http.Cookie;
 import com.collector.chat.catalogue.ArticleParticipants;
 import com.collector.chat.catalogue.CatalogueParticipantsClient;
 import com.collector.chat.config.KeycloakRoleConverter;
@@ -17,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
 import java.util.Map;
@@ -58,10 +60,40 @@ class ChatApiTest {
     }
 
     @Test
+    void leTokenCsrfEstInitialiseSansAuthentificationEtMisEnCookie() throws Exception {
+        mockMvc.perform(get("/chat/csrf"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie()
+                        .exists("XSRF-TOKEN"));
+    }
+
+    @Test
+    void uneMutationAuthentifieeExigeUnTokenCsrf() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        mockMvc.perform(post("/chat/conversations")
+                        .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/chat/conversations")
+                        .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken())
+                        .with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void toutesLesRoutesPriveesExigentUnJwt() throws Exception {
         mockMvc.perform(get("/chat/conversations")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/chat/unread-count")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/chat/conversations")
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"articleId\":\"" + UUID.randomUUID() + "\"}"))
                 .andExpect(status().isUnauthorized());
@@ -77,12 +109,14 @@ class ChatApiTest {
 
         mockMvc.perform(post("/chat/conversations")
                         .with(user(sellerId, "VENDEUR"))
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"articleId\":\"" + articleId + "\"}"))
                 .andExpect(status().isForbidden());
 
         String response = mockMvc.perform(post("/chat/conversations")
                         .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         // Aucun sellerId n'est accepté dans le contrat HTTP.
                         .content("{\"articleId\":\"" + articleId + "\"}"))
@@ -97,6 +131,7 @@ class ChatApiTest {
         assertEquals(1, conversations.count());
 
         mockMvc.perform(get("/chat/conversations").with(user(buyerId, "ACHETEUR")))
+                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(conversationId));
     }
@@ -112,6 +147,7 @@ class ChatApiTest {
 
         mockMvc.perform(post("/chat/conversations/" + conversationId + "/messages")
                         .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"Bonjour, l'article est-il toujours disponible ?\"}"))
                 .andExpect(status().isCreated())
@@ -119,26 +155,31 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.message.mine").value(true));
 
         mockMvc.perform(get("/chat/unread-count").with(user(sellerId, "VENDEUR")))
+                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1));
 
         mockMvc.perform(get("/chat/conversations/" + conversationId + "/messages")
                         .with(user(sellerId, "VENDEUR")))
+                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.messages[0].content")
                         .value("Bonjour, l'article est-il toujours disponible ?"))
                 .andExpect(jsonPath("$.messages[0].mine").value(false));
 
         mockMvc.perform(get("/chat/unread-count").with(user(sellerId, "VENDEUR")))
+                        .with(csrfToken())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0));
 
         UUID attackerId = UUID.randomUUID();
         mockMvc.perform(get("/chat/conversations/" + conversationId + "/messages")
                         .with(user(attackerId, "ACHETEUR")))
+                        .with(csrfToken())
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/chat/conversations/" + conversationId + "/messages")
                         .with(user(attackerId, "ACHETEUR"))
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"message frauduleux\"}"))
                 .andExpect(status().isNotFound());
@@ -156,6 +197,7 @@ class ChatApiTest {
 
         mockMvc.perform(post("/chat/conversations/" + conversationId + "/messages")
                         .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"" + forbidden + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
@@ -172,11 +214,21 @@ class ChatApiTest {
     private String ouvrir(UUID buyerId, UUID articleId) throws Exception {
         String body = mockMvc.perform(post("/chat/conversations")
                         .with(user(buyerId, "ACHETEUR"))
+                        .with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"articleId\":\"" + articleId + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return com.jayway.jsonpath.JsonPath.read(body, "$.id");
+    }
+
+    private static RequestPostProcessor csrfToken() {
+        String token = "test-csrf-token";
+        return request -> {
+            request.setCookies(new Cookie("XSRF-TOKEN", token));
+            request.addHeader("X-XSRF-TOKEN", token);
+            return request;
+        };
     }
 
     private static JwtRequestPostProcessor user(UUID id, String... roles) {

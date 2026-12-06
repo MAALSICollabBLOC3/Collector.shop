@@ -12,6 +12,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,16 @@ public class ChatController {
 
     public ChatController(ChatService chat) {
         this.chat = chat;
+    }
+
+    /**
+     * Initialise le cookie CSRF pour le client SPA. Le token n'accorde aucun droit :
+     * les routes métier continuent d'exiger un JWT et le contrôle de participant.
+     */
+    @GetMapping("/csrf")
+    public ResponseEntity<CsrfTokenResponse> csrf(CsrfToken csrfToken) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new CsrfTokenResponse(csrfToken.getToken()));
     }
 
     @PostMapping("/conversations")

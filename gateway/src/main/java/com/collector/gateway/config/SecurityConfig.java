@@ -35,6 +35,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // L'API partenaire est protégée par X-Partner-Key côté catalogue.
                         .pathMatchers(HttpMethod.GET, "/api/publicite/partenaires/**").permitAll()
+                        // Le token CSRF n'ouvre aucun accès métier ; il prépare le double-submit cookie.
+                        .pathMatchers(HttpMethod.GET, "/api/chat/csrf").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/catalogue/**").permitAll()
                         .pathMatchers("/api/**").authenticated()
                         .anyExchange().denyAll())
@@ -48,8 +50,9 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(origines);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
-        config.setAllowCredentials(false);
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language", "X-XSRF-TOKEN"));
+        // Uniquement les origines explicites de la configuration peuvent envoyer le cookie CSRF.
+        config.setAllowCredentials(true);
         config.setMaxAge(Duration.ofHours(1));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -31,8 +31,15 @@ describe('ChatApiService', () => {
 
   it('ouvre une conversation à partir du seul identifiant article', () => {
     api.ouvrir('article-1').subscribe();
+    const csrf = http.expectOne('https://collector.test/api/chat/csrf');
+    expect(csrf.request.method).toBe('GET');
+    expect(csrf.request.withCredentials).toBe(true);
+    csrf.flush({ token: 'csrf-test-token' });
+
     const request = http.expectOne('https://collector.test/api/chat/conversations');
     expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBe(true);
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-test-token');
     expect(request.request.body).toEqual({ articleId: 'article-1' });
     expect(request.request.body.sellerId).toBeUndefined();
     request.flush({ id: 'conversation-1' });
@@ -49,8 +56,12 @@ describe('ChatApiService', () => {
 
   it('envoie le texte uniquement au service Chat', () => {
     api.envoyer('conversation-1', 'Bonjour').subscribe();
+    const csrf = http.expectOne('https://collector.test/api/chat/csrf');
+    csrf.flush({ token: 'csrf-test-token' });
+
     const request = http.expectOne('https://collector.test/api/chat/conversations/conversation-1/messages');
     expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-test-token');
     expect(request.request.body).toEqual({ content: 'Bonjour' });
     request.flush({ accepted: true, warning: null, detectedTypes: [], message: null });
   });

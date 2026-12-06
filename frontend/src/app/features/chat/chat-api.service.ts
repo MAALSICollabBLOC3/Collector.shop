@@ -1,6 +1,6 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable, shareReplay, switchMap } from 'rxjs';
 import { APP_CONFIG } from '../../core/config/app-config';
 
 export interface ChatConversation {
@@ -35,13 +35,14 @@ export interface ChatUnreadCount { count: number; }
 export class ChatApiService {
   private readonly http = inject(HttpClient);
   private readonly url = `${inject(APP_CONFIG).apiUrl}/chat`;
+  private csrfToken$?: Observable<string>;
 
   conversations(): Observable<ChatConversation[]> {
     return this.http.get<ChatConversation[]>(`${this.url}/conversations`);
   }
 
   ouvrir(articleId: string): Observable<ChatConversation> {
-    return this.http.post<ChatConversation>(`${this.url}/conversations`, { articleId });
+    return this.postWithCsrf<ChatConversation>('/conversations', { articleId });
   }
 
   messages(conversationId: string, page = 0, size = 50): Observable<ChatMessagesPage> {
@@ -50,13 +51,36 @@ export class ChatApiService {
   }
 
   envoyer(conversationId: string, content: string): Observable<SendChatMessageResponse> {
-    return this.http.post<SendChatMessageResponse>(
-      `${this.url}/conversations/${conversationId}/messages`,
+    return this.postWithCsrf<SendChatMessageResponse>(
+      `/conversations/${conversationId}/messages`,
       { content },
     );
   }
 
   nombreNonLus(): Observable<ChatUnreadCount> {
     return this.http.get<ChatUnreadCount>(`${this.url}/unread-count`);
+  }
+
+  private postWithCsrf<T>(path: string, body: unknown): Observable<T> {
+    return this.getCsrfToken().pipe(
+      switchMap((token) => this.http.post<T>(`${this.url}${path}`, body, {
+        headers: new HttpHeaders().set('X-XSRF-TOKEN', token),
+        // API_URL utilise un port d'origine distinct du frontend en développement.
+        // Le cookie CSRF doit donc être envoyé explicitement avec la requête.
+        withCredentials: true,
+      })),
+    );
+  }
+
+  private getCsrfToken(): Observable<string> {
+    if (!this.csrfToken$) {
+      this.csrfToken$ = this.http.get<{ token: string }>(`${this.url}/csrf`, {
+        withCredentials: true,
+      }).pipe(
+        map((response) => response.token),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+    }
+    return this.csrfToken$;
   }
 }
