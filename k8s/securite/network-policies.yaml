@@ -51,6 +51,12 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: catalogue
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: collector
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: chat
       ports:
         - protocol: TCP
           port: 8080
@@ -110,6 +116,12 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: collector
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: chat
       ports:
         - protocol: TCP
           port: 8082

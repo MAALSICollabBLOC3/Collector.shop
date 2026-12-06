@@ -1,0 +1,71 @@
+<h1>Messagerie</h1>
+<p class="intro">Échangez au sujet de vos articles directement sur Collector.shop. Les coordonnées personnelles sont bloquées pour protéger les échanges.</p>
+
+@if (erreur(); as messageErreur) {
+  <p class="alerte erreur" role="alert">{{ messageErreur }}</p>
+}
+@if (chargement()) {
+  <p role="status">Chargement…</p>
+}
+
+<div class="chat-layout">
+  <aside class="liste-conversations" aria-label="Vos conversations">
+    <h2>Conversations</h2>
+    @if (conversations().length === 0 && !chargement()) {
+      <p class="vide">Aucune conversation pour le moment. Depuis le catalogue, choisissez « Contacter le vendeur ».</p>
+    }
+    @for (conversation of conversations(); track conversation.id) {
+      <button type="button" class="conversation"
+              [class.selectionnee]="selection()?.id === conversation.id"
+              (click)="selectionner(conversation)">
+        <span class="titre-conversation">{{ conversation.articleTitle }}</span>
+        <span class="role-conversation">{{ conversation.currentUserIsSeller ? 'Vous êtes vendeur' : 'Vous êtes acheteur' }}</span>
+        @if (conversation.unreadCount > 0) {
+          <span class="non-lus">{{ conversation.unreadCount }} non lu(s)</span>
+        }
+      </button>
+    }
+  </aside>
+
+  <section class="zone-messages" aria-label="Messages">
+    @if (selection(); as conversation) {
+      <header class="entete-conversation">
+        <h2>{{ conversation.articleTitle }}</h2>
+        <p>{{ conversation.currentUserIsSeller ? 'Conversation avec un acheteur' : 'Conversation avec le vendeur' }}</p>
+      </header>
+      <ol class="historique" aria-live="polite">
+        @for (message of messages(); track message.id) {
+          <li class="message" [class.mien]="message.mine">
+            <p>{{ message.content }}</p>
+            <time [attr.datetime]="message.sentAt">{{ message.sentAt | date:'short' }}</time>
+          </li>
+        }
+        @if (messages().length === 0 && !chargement()) {
+          <li class="vide">Commencez la conversation avec un message respectueux.</li>
+        }
+      </ol>
+      @if (avertissement(); as warning) {
+        <p class="alerte avertissement" role="alert">{{ warning }}</p>
+      }
+      <div class="composer">
+        <label for="message">Votre message</label>
+        <textarea id="message" rows="3" maxlength="2000"
+                  [value]="brouillon()"
+                  (input)="brouillon.set($any($event.target).value)"
+                  placeholder="Écrivez votre message ici…"></textarea>
+        <div class="actions-composer">
+          <span>{{ brouillon().length }}/2000</span>
+          <button type="button" class="bouton" [disabled]="!brouillon().trim() || envoiEnCours()"
+                  (click)="envoyer()">
+            {{ envoiEnCours() ? 'Envoi…' : 'Envoyer' }}
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="aucune-selection">
+        <h2>Vos échanges</h2>
+        <p>Sélectionnez une conversation ou démarrez-en une depuis le catalogue.</p>
+      </div>
+    }
+  </section>
+</div>

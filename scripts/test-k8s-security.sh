@@ -14,6 +14,20 @@ contient() {
   grep -Fq -- "$texte" "$fichier" || echec "$description"
   ok "$description"
 }
+section_contient() {
+  local fichier="$1" section="$2" motif="$3" message="$4"
+  if awk -v section="$section" -v motif="$motif" '
+    $0 ~ ("name: " section "$") { dans_section=1 }
+    dans_section && index($0, motif) > 0 { trouve=1 }
+    dans_section && /^---$/ && !trouve { dans_section=0 }
+    END { exit !trouve }
+  ' "$fichier"; then
+    ok "$message"
+  else
+    echec "$message"
+  fi
+}
+
 absent() {
   local fichier="$1" texte="$2" description="$3"
   if grep -Fq -- "$texte" "$fichier"; then echec "$description"; fi
@@ -75,13 +89,34 @@ contient k8s/securite/network-policies.yaml "name: keycloak-egress" "Egress Keyc
 contient k8s/securite/network-policies.yaml "name: chat-ingress" "Ingress Chat autorisé depuis Traefik et monitoring"
 contient k8s/securite/network-policies.yaml "name: chat-egress" "Egress Chat limité à PostgreSQL, Keycloak et Catalogue"
 contient k8s/securite/network-policies.yaml "name: chat-db-bootstrap-egress" "Egress du Job bootstrap limité à PostgreSQL"
-contient k8s/securite/network-policies.yaml "port: 8083" "Traefik peut joindre le backend Chat sur son port HTTP"
 contient k8s/securite/network-policies.yaml "app.kubernetes.io/name: chat-db-bootstrap" "Job bootstrap autorisé vers PostgreSQL"
 contient k8s/securite/network-policies.yaml "name: traefik-backend-egress" "Egress Traefik limité aux backends"
+contient k8s/securite/network-policies.yaml "name: catalogue-ingress" "Ingress Catalogue autorisé"
+contient k8s/securite/network-policies.yaml "name: keycloak-ingress" "Ingress Keycloak autorisé"
+contient k8s/securite/network-policies.yaml "app.kubernetes.io/name: chat" "Chat peut joindre Catalogue et Keycloak selon les règles egress/ingress"
+contient k8s/securite/network-policies.yaml "port: 8083" "Traefik peut joindre le backend Chat sur 8083"
 contient k8s/securite/network-policies.yaml "namespace: traefik" "Policy egress appliquée dans le namespace Traefik"
 absent k8s/securite/network-policies.yaml "cidr: 0.0.0.0/0" "Aucune règle egress IPv4 ouverte à tout Internet"
 absent k8s/securite/network-policies.yaml "cidr: ::/0" "Aucune règle egress IPv6 ouverte à tout Internet"
 contient k8s/securite/network-policies.yaml "app.kubernetes.io/name: chat" "Traefik et PostgreSQL disposent des exceptions Chat nécessaires"
 contient scripts/smoke-test-k8s-egress.sh "kubernetes.default.svc 443" "Smoke test vérifie l’accès de Traefik à l’API Kubernetes"
 
+
+# Service Chat : déploiement, DB bootstrap, secrets et parcours PII.
+contient k8s/app/kustomization.yaml "chat.yaml" "Chat inclus dans le Kustomize applicatif"
+contient k8s/app/chat.yaml "containerPort: 8083" "Service Chat écoute sur 8083"
+contient k8s/app/chat-db-bootstrap.yaml "kind: Job" "Job idempotent de création de la base Chat"
+contient k8s/app/Makefile "chat-db-bootstrap.yaml" "Bootstrap PostgreSQL déclenché par le Makefile"
+contient docker/docker-compose.yml "service_completed_successfully" "Compose attend la migration de la base Chat"
+contient scripts/k8s-up.ps1 "CHAT_CATALOGUE_INTERNAL_TOKEN" "Le script Windows génère les secrets Chat"
+contient scripts/smoke-test.sh "Email et téléphone obfusqués bloqués" "Smoke test vérifie le filtrage PII du chat"
+contient services/chat/Dockerfile "USER 10001:10001" "Image Chat non-root"
+contient k8s/securite/network-policies.yaml "port: 8083" "Traefik autorisé à joindre Chat sur 8083"
+
+
+section_contient k8s/securite/network-policies.yaml catalogue-ingress "app.kubernetes.io/name: chat" "Catalogue autorise le pod Chat sur le port interne"
+section_contient k8s/securite/network-policies.yaml keycloak-ingress "app.kubernetes.io/name: chat" "Keycloak autorise le pod Chat pour le JWKS"
+section_contient k8s/securite/network-policies.yaml traefik-backend-egress "app.kubernetes.io/name: chat" "Traefik peut joindre le backend Chat"
+section_contient k8s/securite/network-policies.yaml traefik-backend-egress "port: 8083" "Traefik autorisé sur le port HTTP Chat 8083"
+contient k8s/app/chat.yaml "app.kubernetes.io/part-of: collector-shop" "Service Chat sélectionnable par le ServiceMonitor"
 printf '\nTous les contrôles statiques Kubernetes sont passés.\n'

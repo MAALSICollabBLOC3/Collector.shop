@@ -64,6 +64,7 @@ fi
 # -----------------------------------------------------------------------------
 titre "2. Sécurité de l'API"
 verifier "Sans token : refusé par la gateway" "401" "$(code_http "$GATEWAY_URL/api/clients/me")"
+verifier "Chat protégé sans token" "401" "$(code_http "$GATEWAY_URL/api/chat/conversations")"
 # Faux token au format JWT mais avec une signature inventée, fabriqué à l'exécution
 # (aucun token écrit en dur dans le code : le scan de secrets le signalerait).
 b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '/+' '_-'; }
@@ -84,6 +85,7 @@ token() { # token <utilisateur> <mot de passe>
     --data-urlencode "username=$1" --data-urlencode "password=$2" | jq -r '.access_token // empty'
 }
 TOKEN=$(token "$UTILISATEUR" "$MOT_DE_PASSE")
+AUTH=()
 
 if [ -z "$TOKEN" ]; then
   echec "Obtention d'un token Keycloak pour $UTILISATEUR"
@@ -183,6 +185,64 @@ else
           -d '{"autorise":false}' "$GATEWAY_URL/api/clients/me/consentement-publicite")"
     verifier "Après retrait : nouveau jeton refusé" "403" \
       "$(code_http -X POST "${AUTH[@]}" "$GATEWAY_URL/api/clients/me/jeton-publicite")"
+  fi
+
+  # ---------------------------------------------------------------------------
+  # Chat acheteur-vendeur : les deux identités viennent de Keycloak/Catalogue,
+  # jamais d'un sellerId fourni par le navigateur.
+  # ---------------------------------------------------------------------------
+  if [ -n "${ARTICLE_ID:-}" ] && [ -n "${TOKEN:-}" ]; then
+    # Le service Chat exige un double-submit CSRF : récupérer le token JSON
+    # puis renvoyer cookie + en-tête, comme le frontend Angular.
+    CHAT_CSRF_TOKEN=$(curl -s --max-time "$DELAI" "$GATEWAY_URL/api/chat/csrf" | jq -r '.token // empty')
+    if [ -z "$CHAT_CSRF_TOKEN" ]; then
+      echec "Obtention du jeton CSRF Chat"
+    else
+      CHAT_AUTH=("${AUTH[@]}" -H "Cookie: XSRF-TOKEN=$CHAT_CSRF_TOKEN" -H "X-XSRF-TOKEN: $CHAT_CSRF_TOKEN")
+      CHAT_AUTH_V=("${AUTH_V[@]}" -H "Cookie: XSRF-TOKEN=$CHAT_CSRF_TOKEN" -H "X-XSRF-TOKEN: $CHAT_CSRF_TOKEN")
+
+    verifier "Un vendeur ne peut pas initier une conversation" "403" \
+      "$(code_http -X POST "${CHAT_AUTH_V[@]}" -H 'Content-Type: application/json' \
+          -d "{\"articleId\":\"$ARTICLE_ID\"}" "$GATEWAY_URL/api/chat/conversations")"
+
+    verifier "Acheteur ouvre une conversation liée à l'article" "201" \
+      "$(code_http -X POST "${CHAT_AUTH[@]}" -H 'Content-Type: application/json' \
+          -d "{\"articleId\":\"$ARTICLE_ID\"}" "$GATEWAY_URL/api/chat/conversations")"
+    CHAT_CONVERSATION_ID=$(curl -s --max-time "$DELAI" -X POST "${CHAT_AUTH[@]}" \
+      -H 'Content-Type: application/json' -d "{\"articleId\":\"$ARTICLE_ID\"}" \
+      "$GATEWAY_URL/api/chat/conversations" | jq -r '.id // empty')
+    if [ -z "$CHAT_CONVERSATION_ID" ]; then
+      echec "Identifiant de conversation retourné à l'acheteur"
+    else
+      CHAT_MESSAGE='{"content":"Bonjour, votre article est-il toujours disponible ?"}'
+      verifier "Message normal accepté" "201" \
+        "$(code_http -X POST "${CHAT_AUTH[@]}" -H 'Content-Type: application/json' \
+            -d "$CHAT_MESSAGE" "$GATEWAY_URL/api/chat/conversations/$CHAT_CONVERSATION_ID/messages")"
+      verifier "Message créé : compteur non lu du vendeur = 1" "1" \
+        "$(curl -s --max-time "$DELAI" "${AUTH_V[@]}" \
+            "$GATEWAY_URL/api/chat/unread-count" | jq -r '.count // -1')"
+      CHAT_PII='{"content":"Contactez-moi à test [at] example [dot] fr ou au 06 12 34 56 78"}'
+      verifier "Email et téléphone obfusqués bloqués (422)" "422" \
+        "$(code_http -X POST "${CHAT_AUTH[@]}" -H 'Content-Type: application/json' \
+            -d "$CHAT_PII" "$GATEWAY_URL/api/chat/conversations/$CHAT_CONVERSATION_ID/messages")"
+      CHAT_HISTORY=$(curl -s --max-time "$DELAI" "${AUTH_V[@]}" \
+        "$GATEWAY_URL/api/chat/conversations/$CHAT_CONVERSATION_ID/messages")
+      verifier "Historique accessible au vendeur" "Bonjour, votre article est-il toujours disponible ?" \
+        "$(jq -r '.messages[0].content // empty' <<<"$CHAT_HISTORY")"
+      verifier "Message PII refusé non persisté" "1" \
+        "$(jq -r '.messages | length' <<<"$CHAT_HISTORY")"
+      verifier "Lecture par le vendeur remet les non-lus à zéro" "0" \
+        "$(curl -s --max-time "$DELAI" "${AUTH_V[@]}" \
+            "$GATEWAY_URL/api/chat/unread-count" | jq -r '.count // -1')"
+      if grep -Eqi 'test[[:space:]]*@|06[[:space:].-]*12[[:space:].-]*34' <<<"$CHAT_HISTORY"; then
+        echec "Le contenu personnel bloqué est absent de l'historique"
+      else
+        ok "Le contenu personnel bloqué est absent de l'historique"
+      fi
+    fi
+    fi
+  else
+    echec "Parcours Chat ignoré : acheteur ou article de test indisponible"
   fi
 
   if [ -n "${ARTICLE_ID:-}" ]; then

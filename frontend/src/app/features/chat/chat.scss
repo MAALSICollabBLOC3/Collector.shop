@@ -1,0 +1,82 @@
+.intro {
+  max-width: 70ch;
+  color: var(--couleur-aide);
+}
+.chat-layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.8fr);
+  gap: 1rem;
+  min-height: 32rem;
+  margin-top: 1.25rem;
+}
+.liste-conversations,
+.zone-messages {
+  min-width: 0;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 0.75rem;
+  background: var(--couleur-fond-carte);
+}
+.liste-conversations { padding: 1rem; }
+.liste-conversations h2 { margin-top: 0; font-size: 1.1rem; }
+.conversation {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.conversation.selectionnee {
+  border-color: var(--couleur-primaire);
+  background: var(--couleur-fond);
+}
+.titre-conversation { font-weight: 700; }
+.role-conversation, .non-lus { font-size: 0.8rem; color: var(--couleur-aide); }
+.non-lus { font-weight: 700; }
+.zone-messages { display: flex; flex-direction: column; padding: 1rem; }
+.entete-conversation { border-bottom: 1px solid var(--couleur-bordure); }
+.entete-conversation h2 { margin: 0; font-size: 1.15rem; }
+.entete-conversation p { margin: 0.25rem 0 0.75rem; color: var(--couleur-aide); }
+.historique {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 28rem;
+  overflow-y: auto;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.message {
+  align-self: flex-start;
+  max-width: min(85%, 42rem);
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.75rem;
+  background: var(--couleur-fond);
+  overflow-wrap: anywhere;
+}
+.message.mien { align-self: flex-end; background: var(--couleur-primaire-clair, var(--couleur-fond)); }
+.message p { margin: 0; white-space: pre-wrap; }
+.message time {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--couleur-aide);
+  font-size: 0.7rem;
+  text-align: right;
+}
+.composer { display: grid; gap: 0.5rem; border-top: 1px solid var(--couleur-bordure); padding-top: 1rem; }
+.composer textarea { width: 100%; resize: vertical; }
+.actions-composer { display: flex; align-items: center; justify-content: space-between; color: var(--couleur-aide); font-size: 0.8rem; }
+.aucune-selection, .vide { color: var(--couleur-aide); }
+.aucune-selection { margin: auto; text-align: center; }
+@media (max-width: 760px) {
+  .chat-layout { grid-template-columns: 1fr; }
+  .historique { min-height: 12rem; }
+}

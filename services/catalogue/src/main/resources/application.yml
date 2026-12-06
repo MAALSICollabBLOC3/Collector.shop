@@ -60,3 +60,6 @@ management:
     health:
       probes:
         enabled: true           # /actuator/health/liveness et /readiness (Kubernetes)
+
+chat:
+  internal-token: ${CHAT_CATALOGUE_INTERNAL_TOKEN:}

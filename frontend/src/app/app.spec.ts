@@ -1,10 +1,12 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
 import { App } from './app';
 import { SessionService } from './core/auth/session.service';
 import { ProfilStore } from './features/profil/profil.store';
+import { ChatApiService } from './features/chat/chat-api.service';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -17,6 +19,7 @@ describe('App', () => {
           useValue: { connecte: signal(false), prenom: signal(null), seConnecter: () => {} },
         },
         { provide: ProfilStore, useValue: { profil: signal(null), charger: () => {} } },
+        { provide: ChatApiService, useValue: { nombreNonLus: () => of({ count: 0 }) } },
       ],
     }).compileComponents();
   });
