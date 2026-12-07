@@ -44,6 +44,30 @@ Pour une machine moins puissante :
 powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -MinikubeMemoire 6g -SansMonitoring
 ```
 
+Autres options : `-AvecHeadlamp` (cartographie du cluster sur http://localhost:4466), `-Arreter`, `-Reinitialiser` (supprime le cluster et ses données).
+
+Si `docker/.env` existe déjà, le script le conserve et y ajoute les clés de `docker/.env.example` qui manquent : secret aléatoire pour les valeurs `change-me*`, valeur de l'exemple sinon. Un service ajouté par un autre membre de l'équipe ne bloque donc pas le démarrage.
+
+### Images de l'application
+
+Les images sont publiées sur `ghcr.io` **uniquement par la pipeline `images.yml`**, lors d'une pull request vers `main`. Aucun script de ce dossier ne publie d'image. Les tags déployés sont fixés dans `images:` de [`k8s/app/kustomization.yaml`](app/kustomization.yaml).
+
+Avant de déployer, `k8s-up.ps1` vérifie que chacune de ces images existe sur `ghcr.io`, avec `docker manifest inspect`, qui lit le registre sans rien télécharger ni publier. S'il en manque une, le script s'arrête et la liste. Pour corriger :
+
+1. ouvrir une pull request vers `main` : `images.yml` construit et publie les images ;
+2. reporter le tag publié (7 premiers caractères du commit) dans `newTag` de `k8s/app/kustomization.yaml`.
+
+Le script ne construit ni ne publie aucune image, et ne contourne pas une image absente.
+
+#### Mettre à jour les images déployées
+
+1. La pull request vers `main` passe : `images.yml` publie chaque image avec deux tags, les 7 premiers caractères du **dernier commit de la pull request** (par exemple `6652db5`) et `latest`.
+2. Récupérer ce tag : dans l'onglet *Actions* (étape « Publier les images sur ghcr.io »), dans la page *Packages* du dépôt GitHub, ou avec `git log -1 --format=%h` sur ce commit.
+3. Le reporter dans `newTag` de chaque image de `k8s/app/kustomization.yaml`, puis committer.
+4. Relancer `k8s-up.ps1` (ou `make -C k8s/app apply wait`) : Kubernetes télécharge les nouvelles images.
+
+On évite `latest` : il ne dit pas quelle version tourne, et le même tag peut désigner une autre image d'un jour à l'autre.
+
 ### Linux / macOS / WSL
 
 Préparer les secrets locaux, puis déployer :

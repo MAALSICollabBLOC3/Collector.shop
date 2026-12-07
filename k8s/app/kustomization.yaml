@@ -21,10 +21,10 @@ resources:
 
 images:
   - name: ghcr.io/maalsicollabbloc3/collector-clients
-    newTag: 7bbbe88
+    newTag: 6652db5
   - name: ghcr.io/maalsicollabbloc3/collector-catalogue
-    newTag: 7bbbe88
+    newTag: 6652db5
   - name: ghcr.io/maalsicollabbloc3/collector-frontend
-    newTag: 7bbbe88
+    newTag: 6652db5
   - name: ghcr.io/maalsicollabbloc3/collector-chat
-    newTag: latest
+    newTag: 6652db5

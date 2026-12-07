@@ -56,6 +56,16 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
+          # conf.d vide au démarrage : le script 10-listen-on-ipv6-by-default.sh
+          # de l'image nginx ne trouve pas default.conf et s'arrête aussitôt.
+          # Sinon il lance `apk manifest nginx`, qui tente de joindre les dépôts
+          # Alpine : la NetworkPolicy collector-default-deny-egress bloque cette
+          # sortie, la commande ne rend jamais la main et le liveness probe tue
+          # le pod en boucle. Les templates de l'image (default.conf, config.json)
+          # sont ensuite générés dans ce dossier.
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d
           readinessProbe:
             httpGet: { path: /, port: http }
             periodSeconds: 10
@@ -65,3 +75,7 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 32Mi }
             limits: { memory: 128Mi }
+      volumes:
+        - name: nginx-conf
+          emptyDir:
+            sizeLimit: 1Mi
