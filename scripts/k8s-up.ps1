@@ -11,13 +11,17 @@
                       (crée %USERPROFILE%\.wslconfig si besoin).
       3. minikube   : démarre le cluster avec Calico (NetworkPolicy), puis
                       active metrics-server et dashboard (sans addon ingress NGINX).
-      4. Secrets    : génère docker/.env (mots de passe aléatoires) s'il n'existe pas.
-      5. Sécurité  : make -C k8s/securite deploy (cert-manager, Traefik, TLS,
+      4. Secrets    : génère docker/.env (secrets aléatoires) s'il n'existe pas ;
+                      sinon y ajoute les clés de docker/.env.example qui manquent.
+      5. Images     : vérifie que les images de k8s/app/kustomization.yaml sont
+                      publiées sur ghcr.io ; sinon s'arrête et les liste. Le script
+                      ne construit ni ne publie aucune image (rôle de images.yml).
+      6. Sécurité   : make -C k8s/securite deploy (cert-manager, Traefik, TLS,
                       middlewares, NetworkPolicies et retrait d'une ancienne release Gateway).
-      6. Application: make -C k8s/app apply wait
-      7. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
+      7. Application: make -C k8s/app apply wait
+      8. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
                       puis install-headlamp si -AvecHeadlamp.
-      8. Accès      : minikube tunnel + port-forwards en arrière-plan, puis
+      9. Accès      : minikube tunnel + port-forwards en arrière-plan, puis
                       affichage des URLs et des identifiants.
 
 .PARAMETER SansMonitoring
@@ -277,7 +281,7 @@ if ($Arreter) {
 # =============================================================================
 #  1. Outils
 # =============================================================================
-Write-Etape '1/7 Outils'
+Write-Etape '1/9 Outils'
 Update-SessionPath
 Install-Outil 'git' 'Git.Git'
 if (-not (Test-Commande 'docker')) {
@@ -297,14 +301,14 @@ $script:Bash = Get-Bash
 # =============================================================================
 #  2. Docker Desktop
 # =============================================================================
-Write-Etape '2/7 Docker Desktop'
+Write-Etape '2/9 Docker Desktop'
 if (Test-Docker) { Write-Ok 'Docker Desktop démarré' } else { Start-DockerDesktop }
 Confirm-MemoireDocker
 
 # =============================================================================
 #  3. minikube
 # =============================================================================
-Write-Etape '3/7 minikube'
+Write-Etape '3/9 minikube'
 if ($Reinitialiser) {
     Write-Alerte 'Réinitialisation demandée : suppression du cluster minikube (données comprises).'
     if (-not (Confirm-Action 'Supprimer le cluster et en recréer un neuf ?')) { Stop-Script 'Annulé.' }
@@ -371,7 +375,7 @@ function New-StrongSecret {
     -join ($octets | ForEach-Object { $_.ToString('x2') })
 }
 
-Write-Etape '4/8 Secrets'
+Write-Etape '4/9 Secrets'
 $envFile = Join-Path $RepoRoot 'docker/.env'
 if (Test-Path $envFile) {
     $contenu = Get-Content $envFile -Raw
@@ -393,9 +397,23 @@ if (Test-Path $envFile) {
             }
         }
     }
+    # Toute autre clé de .env.example absente du .env (nouveau service, nouvelle
+    # variable) est ajoutée : secret aléatoire si l'exemple contient un
+    # "change-me", sinon la valeur de l'exemple. Sans cela, un pod qui lit une
+    # clé absente du Secret reste en CreateContainerConfigError.
+    $ajoutees = @()
+    foreach ($ligne in Get-Content (Join-Path $RepoRoot 'docker/.env.example')) {
+        if ($ligne -notmatch '^([A-Z_][A-Z0-9_]*)=(.*)$') { continue }
+        $nom = $Matches[1]; $valeur = $Matches[2]
+        if ($contenu -match "(?m)^$nom=") { continue }
+        if ($valeur -match 'change-me') { $valeur = New-StrongSecret }
+        $contenu = $contenu.TrimEnd() + [Environment]::NewLine + "$nom=$valeur" + [Environment]::NewLine
+        $ajoutees += $nom
+    }
     # UTF-8 SANS BOM : kubectl lit correctement la première clé
     [IO.File]::WriteAllText($envFile, $contenu, (New-Object Text.UTF8Encoding($false)))
     Write-Ok 'docker/.env conservé ; secrets publicité et Chat absents ou trop courts complétés'
+    if ($ajoutees.Count -gt 0) { Write-Ok "Clés ajoutées depuis docker/.env.example : $($ajoutees -join ', ')" }
 } else {
     # Même principe que la CI : chaque placeholder reçoit un secret aléatoire.
     $exemple = Get-Content (Join-Path $RepoRoot 'docker/.env.example') -Raw
@@ -408,13 +426,39 @@ if (Test-Path $envFile) {
 }
 
 # =============================================================================
-#  5. Application
+#  5. Images
 # =============================================================================
-Write-Etape '5/8 Sécurité Kubernetes (cert-manager, Traefik, TLS et nettoyage de l’ancienne Gateway)'
+# L'application est déployée avec les images publiées sur ghcr.io
+# par la pipeline images.yml (pull request vers main), aux tags fixés dans
+# k8s/app/kustomization.yaml. Ce script ne publie jamais d'image.
+Write-Etape '5/9 Images : vérification de leur publication sur ghcr.io'
+# Paires "- name: <image>" / "newTag: <tag>" de la section images:
+$kustomization = Get-Content (Join-Path $RepoRoot 'k8s/app/kustomization.yaml') -Raw
+$paires = [regex]::Matches($kustomization, '(?m)^\s*-\s*name:\s*(\S+)\s*\r?\n\s*newTag:\s*(\S+)')
+if ($paires.Count -eq 0) { Stop-Script "Aucune image trouvée dans k8s/app/kustomization.yaml (section images:)." }
+$absentes = @()
+foreach ($p in $paires) {
+    $ref = "$($p.Groups[1].Value):$($p.Groups[2].Value)"
+    # Lecture du manifeste sur le registre, sans rien télécharger ni publier
+    docker manifest inspect $ref *> $null
+    if ($LASTEXITCODE -eq 0) { Write-Ok "$ref publiée" } else { Write-Alerte "$ref introuvable sur ghcr.io"; $absentes += $ref }
+}
+if ($absentes.Count -gt 0) {
+    Stop-Script ("Image(s) non publiée(s) sur ghcr.io (ou paquet privé) :`n" +
+        (($absentes | ForEach-Object { "          - $_" }) -join "`n") + "`n" +
+        "        Kubernetes ne pourrait pas les télécharger (ImagePullBackOff). Pour corriger :`n" +
+        "          1. ouvrir une pull request vers main : la pipeline images.yml construit et publie les images ;`n" +
+        "          2. reporter le tag publié (7 premiers caractères du commit) dans newTag de k8s/app/kustomization.yaml.")
+}
+
+# =============================================================================
+#  6. Sécurité et application
+# =============================================================================
+Write-Etape "6/9 Sécurité Kubernetes (cert-manager, Traefik, TLS et nettoyage de l’ancienne Gateway)"
 Invoke-Make 'k8s/securite' 'deploy'
 Write-Ok 'Socle de sécurité déployé'
 
-Write-Etape '6/8 Application (namespace collector)'
+Write-Etape '7/9 Application (namespace collector)'
 Invoke-Make 'k8s/app' 'apply wait'
 Write-Ok 'Application déployée'
 
@@ -422,9 +466,9 @@ Write-Ok 'Application déployée'
 #  6. Monitoring
 # =============================================================================
 if ($SansMonitoring) {
-    Write-Etape '7/8 Monitoring : ignoré (-SansMonitoring)'
+    Write-Etape '8/9 Monitoring : ignoré (-SansMonitoring)'
 } else {
-    Write-Etape '7/8 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
+    Write-Etape '8/9 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
     # Mot de passe Grafana : généré seulement à la première installation
     # (le Makefile conserve le secret existant si la variable est vide).
     kubectl -n monitoring get secret grafana-admin *> $null
@@ -437,7 +481,7 @@ if ($SansMonitoring) {
     Write-Ok 'Monitoring déployé'
 }
 if ($AvecHeadlamp) {
-    Write-Etape '7/8 Headlamp (namespace kube-system)'
+    Write-Etape '8/9 Headlamp (namespace kube-system)'
     Invoke-Make 'k8s/monitoring' 'install-headlamp'
     Write-Ok 'Headlamp déployé'
 }
@@ -445,7 +489,7 @@ if ($AvecHeadlamp) {
 # =============================================================================
 #  7. Accès aux interfaces
 # =============================================================================
-Write-Etape '8/8 Accès (tunnel et port-forwards en arrière-plan)'
+Write-Etape '9/9 Accès (tunnel et port-forwards en arrière-plan)'
 Stop-ProcessusArrierePlan
 $minikubeExe = (Get-Command minikube).Source
 $kubectlExe  = (Get-Command kubectl).Source
