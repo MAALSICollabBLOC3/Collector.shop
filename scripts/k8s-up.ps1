@@ -458,6 +458,37 @@ Write-Etape "6/9 Sécurité Kubernetes (cert-manager, Traefik, TLS et nettoyage 
 Invoke-Make 'k8s/securite' 'deploy'
 Write-Ok 'Socle de sécurité déployé'
 
+# CA locale : export du certificat PUBLIC uniquement (la clé privée reste dans
+# le Secret cert-manager/collector-local-ca), puis ajout au magasin « Autorités
+# racines de confiance » de l'utilisateur Windows, utilisé par Chrome et Edge.
+# Rien n'est fait si cette CA y est déjà ; les anciennes CA du même nom (cluster
+# recréé avec -Reinitialiser) sont retirées. Windows demande une confirmation
+# pour chaque ajout ou retrait.
+$caFichier = Join-Path $RepoRoot 'k8s/securite/collector-local-ca.crt'
+$caB64 = kubectl -n cert-manager get secret collector-local-ca -o 'jsonpath={.data.tls\.crt}'
+if ($LASTEXITCODE -ne 0 -or -not $caB64) {
+    Write-Alerte 'CA locale introuvable (secret cert-manager/collector-local-ca) : le navigateur signalera le site comme non sécurisé.'
+} else {
+    [IO.File]::WriteAllBytes($caFichier, [Convert]::FromBase64String($caB64))
+    $ca = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList $caFichier
+    $magasin = Get-ChildItem Cert:\CurrentUser\Root
+    if ($magasin | Where-Object { $_.Thumbprint -eq $ca.Thumbprint }) {
+        Write-Ok 'CA locale déjà approuvée par Windows'
+    } else {
+        foreach ($ancienne in $magasin | Where-Object { $_.Subject -eq $ca.Subject }) {
+            certutil -user -delstore Root $ancienne.Thumbprint *> $null
+            if ($LASTEXITCODE -eq 0) { Write-Ok "Ancienne CA locale retirée ($($ancienne.Thumbprint))" }
+        }
+        Write-Info 'Ajout de la CA locale au magasin de confiance : acceptez la fenêtre de confirmation Windows.'
+        certutil -user -addstore -f Root $caFichier *> $null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Ok 'CA locale approuvée (fermer puis rouvrir le navigateur ; Firefox : security.enterprise_roots.enabled)'
+        } else {
+            Write-Alerte "CA locale non approuvée (confirmation refusée ?). Manuellement : certutil -user -addstore -f Root $caFichier"
+        }
+    }
+}
+
 Write-Etape '7/9 Application (namespace collector)'
 Invoke-Make 'k8s/app' 'apply wait'
 Write-Ok 'Application déployée'
@@ -536,7 +567,7 @@ Write-Host '  Application'
 Write-Host '    Site web        https://collector.localhost'
 Write-Host '    API             https://collector.localhost/api'
 Write-Host '    Keycloak        https://auth.collector.localhost/realms/collector'
-Write-Host '    CA locale       make -C k8s/securite export-ca (à ajouter au magasin de confiance)'
+Write-Host '    CA locale       k8s\securite\collector-local-ca.crt (approuvée à l''étape 6)'
 Write-Host ''
 Write-Host '  Kubernetes'
 Write-Host "    Dashboard       $dashboardUrl"

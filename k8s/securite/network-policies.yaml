@@ -312,6 +312,18 @@ spec:
   policyTypes:
     - Egress
   egress:
+    # API Kubernetes : Traefik y lit Ingress, Middlewares et le Secret TLS.
+    # Sans cette règle, un pod Traefik (re)démarré après la policy ne charge
+    # aucune route : 404 partout et TRAEFIK DEFAULT CERT servi à la place de
+    # collector-tls. Calico filtre après DNAT : la destination vue est l'IP du
+    # nœud Minikube (réseau Docker 192.168.49.0/24) sur le port 8443, pas le
+    # Service kubernetes (10.96.0.1:443).
+    - to:
+        - ipBlock:
+            cidr: 192.168.49.0/24
+      ports:
+        - protocol: TCP
+          port: 8443
     - to:
         - namespaceSelector:
             matchLabels:
