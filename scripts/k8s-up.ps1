@@ -17,11 +17,14 @@
                       publiées sur ghcr.io ; sinon s'arrête et les liste. Le script
                       ne construit ni ne publie aucune image (rôle de images.yml).
       6. Sécurité   : make -C k8s/securite deploy (cert-manager, Traefik, TLS,
-                      middlewares, NetworkPolicies et retrait d'une ancienne release Gateway).
-      7. Application: make -C k8s/app apply wait
+                      middlewares, NetworkPolicies et retrait d'une ancienne release Gateway),
+                      puis ajout de la CA locale au magasin de confiance Windows.
+      7. Application: make -C k8s/app apply wait keycloak-admin (console admin
+                      Keycloak sur http://localhost:8180).
       8. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
                       puis install-headlamp si -AvecHeadlamp.
-      9. Accès      : minikube tunnel + port-forwards en arrière-plan, puis
+      9. Accès      : minikube tunnel + port-forwards en arrière-plan (dont
+                      Keycloak admin sur 8180), puis
                       affichage des URLs et des identifiants.
 
 .PARAMETER SansMonitoring
@@ -80,9 +83,12 @@ $PortForwards = @(
     @{ Nom = 'Grafana';      Port = 3000; Ns = 'monitoring';  Svc = 'monitoring-grafana';                      Cible = 80;   Groupe = 'Monitoring' },
     @{ Nom = 'Prometheus';   Port = 9090; Ns = 'monitoring';  Svc = 'monitoring-kube-prometheus-prometheus';   Cible = 9090; Groupe = 'Monitoring' },
     @{ Nom = 'Alertmanager'; Port = 9093; Ns = 'monitoring';  Svc = 'monitoring-kube-prometheus-alertmanager'; Cible = 9093; Groupe = 'Monitoring' },
-    @{ Nom = 'Headlamp';     Port = 4466; Ns = 'kube-system'; Svc = 'headlamp';                                Cible = 80;   Groupe = 'Headlamp' }
+    @{ Nom = 'Headlamp';     Port = 4466; Ns = 'kube-system'; Svc = 'headlamp';                                Cible = 80;   Groupe = 'Headlamp' },
+    # Console d'administration Keycloak : jamais routée par Traefik, seulement
+    # par ce port-forward (port fixé par KC_HOSTNAME_ADMIN dans keycloak.yaml)
+    @{ Nom = 'Keycloak admin'; Port = 8180; Ns = 'collector'; Svc = 'keycloak';                                Cible = 8080; Groupe = 'Keycloak' }
 )
-$GroupesActifs = @()
+$GroupesActifs = @('Keycloak')
 if (-not $SansMonitoring) { $GroupesActifs += 'Monitoring' }
 if ($AvecHeadlamp)        { $GroupesActifs += 'Headlamp' }
 $PortDashboard = 8001
@@ -493,6 +499,21 @@ Write-Etape '7/9 Application (namespace collector)'
 Invoke-Make 'k8s/app' 'apply wait'
 Write-Ok 'Application déployée'
 
+# Console d'administration Keycloak (port-forward localhost:8180) : cible
+# keycloak-admin de k8s/app/Makefile, partagée avec Linux et macOS. Appel
+# direct et non Invoke-Make : un échec ne doit pas arrêter le lancement.
+Push-Location $RepoRoot
+& $script:Bash -c 'make -s -C k8s/app keycloak-admin' *> $null
+$kcadmCode = $LASTEXITCODE
+Pop-Location
+if ($kcadmCode -eq 0) {
+    Write-Ok 'Console admin Keycloak configurée (realm master sur http://localhost:8180)'
+} else {
+    Write-Alerte ("Console admin Keycloak non configurée : identifiants KEYCLOAK_ADMIN de docker/.env refusés.`n" +
+                  "        Le compte admin a été créé avec un ancien mot de passe (il n'est défini qu'au premier`n" +
+                  "        démarrage). Relancez avec -Reinitialiser pour repartir d'un cluster neuf (données perdues).")
+}
+
 # =============================================================================
 #  6. Monitoring
 # =============================================================================
@@ -564,9 +585,13 @@ Write-Host '  Collector.shop est démarré sur minikube'                        
 Write-Host '=====================================================================' -ForegroundColor Green
 Write-Host ''
 Write-Host '  Application'
-Write-Host '    Site web        https://collector.localhost'
+Write-Host '    Site web        https://collector.localhost   (connexion par le bouton du site)'
 Write-Host '    API             https://collector.localhost/api'
-Write-Host '    Keycloak        https://auth.collector.localhost/realms/collector'
+Write-Host '    Compte Keycloak https://auth.collector.localhost/realms/collector/account'
+if ($interfaces | Where-Object { $_.Groupe -eq 'Keycloak' }) {
+    Write-Host '    Keycloak admin  http://localhost:8180/admin   (port-forward ; non publié par Traefik)'
+    Write-Host '    Keycloak login  KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD de docker\.env'
+}
 Write-Host '    CA locale       k8s\securite\collector-local-ca.crt (approuvée à l''étape 6)'
 Write-Host ''
 Write-Host '  Kubernetes'
