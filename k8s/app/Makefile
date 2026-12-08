@@ -21,7 +21,7 @@ WAIT_TIMEOUT ?= 300s
 
 KUBECTL := kubectl -n $(NAMESPACE)
 
-.PHONY: help check-tools minikube namespace secrets config apply wait deploy status logs urls restart uninstall
+.PHONY: help check-tools minikube namespace secrets config apply wait keycloak-admin deploy status logs urls restart uninstall
 
 help:
 	@echo "Cibles disponibles : minikube, namespace, secrets, config, apply, wait, deploy, status, logs, urls, restart, uninstall"
@@ -81,10 +81,27 @@ wait:
 		$(KUBECTL) rollout status deployment/$$d --timeout=$(WAIT_TIMEOUT)
 	done
 
+## Console admin Keycloak sur http://localhost:8180 (port-forward, jamais par Traefik).
+## Place le realm master (administration uniquement) sur cette adresse : sinon
+## la console charge une iframe sur l'hôte public, bloquée par X-Frame-Options.
+## Le realm collector n'est pas touché. Identifiants lus dans le pod (Secret).
+## Le script passe par stdin : Git Bash ne réécrit pas les chemins /opt/... .
+keycloak-admin:
+	@$(KUBECTL) exec -i deploy/keycloak -- sh <<'EOF'
+	K=/opt/keycloak/bin/kcadm.sh; C=/tmp/kcadm.config
+	$$K config credentials --config $$C --server http://localhost:8080 --realm master \
+	  --user "$$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null 2>&1 \
+	  && $$K update realms/master --config $$C -s attributes.frontendUrl=http://localhost:8180 >/dev/null 2>&1
+	r=$$?; rm -f $$C
+	if [ $$r -ne 0 ]; then echo "ERREUR : identifiants KEYCLOAK_ADMIN refusés par Keycloak (compte créé avec un ancien mot de passe ?)."; fi
+	exit $$r
+	EOF
+	echo "Console admin Keycloak : $(KUBECTL) port-forward svc/keycloak 8180:8080, puis http://localhost:8180/admin"
+
 ## Déploiement complet et ordonné : Calico, sécurité, workloads
 deploy: minikube
 	$(MAKE) -C $(REPO_ROOT)/k8s/securite deploy
-	$(MAKE) -C $(APP_DIR) apply wait status urls
+	$(MAKE) -C $(APP_DIR) apply wait keycloak-admin status urls
 
 ## Affiche les pods, services, Ingress, volumes et NetworkPolicies
 status:
@@ -98,10 +115,13 @@ logs:
 urls:
 	@echo
 	@echo "Avec 'minikube tunnel' lancé dans un autre terminal :"
-	@echo "  Application : https://collector.localhost"
-	@echo "  API         : https://collector.localhost/api"
-	@echo "  Keycloak    : https://auth.collector.localhost"
-	@echo "  CA locale   : make -C k8s/securite export-ca"
+	@echo "  Application     : https://collector.localhost"
+	@echo "  API             : https://collector.localhost/api"
+	@echo "  Compte Keycloak : https://auth.collector.localhost/realms/collector/account"
+	@echo "  Keycloak admin  : http://localhost:8180/admin"
+	@echo "                    (après : $(KUBECTL) port-forward svc/keycloak 8180:8080)"
+	@echo "                    identifiants KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD de docker/.env"
+	@echo "  CA locale       : make -C k8s/securite export-ca, puis l'approuver (k8s/README.md)"
 
 restart:
 	$(KUBECTL) rollout restart deployment

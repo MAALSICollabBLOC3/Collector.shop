@@ -36,7 +36,11 @@ Depuis PowerShell à la racine du dépôt :
 powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1
 ```
 
-Le script installe les outils absents, vérifie Docker Desktop, démarre Minikube avec Calico, installe cert-manager et Traefik, crée la CA locale et le certificat TLS, retire une éventuelle ancienne release Helm Gateway, déploie les services métier et le monitoring (sauf option contraire), puis démarre `minikube tunnel`.
+Le script installe les outils absents, vérifie Docker Desktop, démarre Minikube avec Calico, installe cert-manager et Traefik, crée la CA locale et le certificat TLS, retire une éventuelle ancienne release Helm Gateway, déploie les services métier et le monitoring (sauf option contraire), puis démarre `minikube tunnel` et les port-forwards. Il affiche à la fin les liens et identifiants (voir [Accès aux interfaces](#accès-aux-interfaces)).
+
+Il fait aussi automatiquement deux choses à faire à la main sous Linux et macOS :
+- **CA locale** : il l'ajoute au magasin « Autorités racines de confiance » de l'utilisateur Windows (Chrome, Edge). Windows demande une confirmation la première fois, puis après chaque `-Reinitialiser`. Fermer puis rouvrir le navigateur ensuite.
+- **Console admin Keycloak** : il ouvre le port-forward sur http://localhost:8180 et configure Keycloak pour cette adresse (`make -C k8s/app keycloak-admin`).
 
 Pour une machine moins puissante :
 
@@ -70,18 +74,82 @@ On évite `latest` : il ne dit pas quelle version tourne, et le même tag peut d
 
 ### Linux / macOS / WSL
 
-Préparer les secrets locaux, puis déployer :
+Pas de script tout-en-un : les étapes se lancent avec `make`, depuis la racine du dépôt.
+
+**1. Prérequis** : Docker (Docker Desktop sous macOS, au moins 8 Go de mémoire alloués), `kubectl`, `minikube`, `helm`, `make` et `git`.
+
+```bash
+# macOS (Homebrew ; make vient des Xcode Command Line Tools : xcode-select --install)
+brew install kubectl minikube helm
+# Debian / Ubuntu : installer Docker Engine, puis kubectl, minikube et helm
+# selon leur documentation officielle ; make : sudo apt install make
+```
+
+**2. Secrets locaux** (jamais commités) :
 
 ```bash
 cp docker/.env.example docker/.env
-# Remplacer toutes les valeurs change-me* par des secrets aléatoires forts.
+# Remplacer toutes les valeurs change-me* par des secrets aléatoires forts, par exemple :
+#   openssl rand -hex 32
 # PUBLICITE_TOKEN_SECRET et PUBLICITE_PARTNER_API_KEY : au moins 32 caractères chacun.
+```
+
+**3. Déploiement** :
+
+```bash
 make -C k8s/app deploy
 ```
 
-Cette cible installe Calico si Minikube n'existe pas, puis cert-manager, Traefik, le certificat, les NetworkPolicies et les routes Traefik directes avant de déployer PostgreSQL, Keycloak, Clients, Catalogue et frontend. Elle supprime aussi l'ancienne release Helm Gateway si elle existe. Démarrer `minikube tunnel` dans un terminal séparé si le système le requiert.
+Cette cible démarre Minikube avec Calico s'il n'existe pas, installe cert-manager, Traefik, le certificat, les NetworkPolicies et les routes Traefik, retire l'ancienne release Helm Gateway si elle existe, déploie PostgreSQL, Keycloak, Clients, Catalogue, Chat et frontend, puis configure la console admin Keycloak (`keycloak-admin`). Elle affiche les liens à la fin (`make -C k8s/app urls`).
 
-La stack de monitoring s'installe ensuite avec `./scripts/deploy-monitoring.sh`. Les ServiceMonitors de Clients, Catalogue, Chat et Traefik sont activés après la création du CRD par Prometheus Operator.
+Contrairement au script Windows, elle ne vérifie pas que les images sont publiées sur `ghcr.io` : un `ImagePullBackOff` signale une image absente (voir [Images de l'application](#images-de-lapplication)).
+
+**4. Tunnel** (terminal séparé, à laisser ouvert ; demande le mot de passe `sudo` pour les ports 80 et 443) :
+
+```bash
+minikube tunnel
+```
+
+**5. Confiance dans la CA locale** : `make -C k8s/securite export-ca`, puis la commande macOS ou Linux de [TLS local et confiance CA](#tls-local-et-confiance-ca). À refaire après chaque recréation du cluster.
+
+**6. Monitoring** (optionnel) :
+
+```bash
+./scripts/deploy-monitoring.sh
+./scripts/deploy-monitoring.sh install-headlamp   # Headlamp en plus (optionnel)
+```
+
+Les ServiceMonitors de Clients, Catalogue, Chat et Traefik sont activés après la création du CRD par Prometheus Operator.
+
+**7. Port-forwards** (un terminal par interface, ou `&` en fin de ligne) :
+
+```bash
+kubectl -n collector  port-forward svc/keycloak 8180:8080                          # Keycloak admin
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80                   # Grafana
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-alertmanager 9093:9093
+kubectl -n kube-system port-forward svc/headlamp 4466:80                            # si Headlamp
+```
+
+Mot de passe Grafana : `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 --decode`.
+
+**Arrêt** : `Ctrl+C` dans les terminaux du tunnel et des port-forwards, puis `minikube stop` (données conservées). `minikube delete` supprime le cluster et ses données.
+
+### Accès aux interfaces
+
+| Interface | Adresse | Identifiants |
+|---|---|---|
+| Site web | https://collector.localhost | comptes du realm `collector`, via le bouton de connexion |
+| API | https://collector.localhost/api | jeton Keycloak (Bearer) |
+| Compte Keycloak | https://auth.collector.localhost/realms/collector/account | comptes du realm `collector` |
+| Console admin Keycloak | http://localhost:8180/admin (port-forward) | `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` de `docker/.env` |
+| Grafana | http://localhost:3000 | Secret `monitoring/grafana-admin` (affiché par `k8s-up.ps1`) |
+| Prometheus / Alertmanager | http://localhost:9090 / http://localhost:9093 | aucun |
+| Headlamp (`-AvecHeadlamp` ou `install-headlamp`) | http://localhost:4466 | jeton : `kubectl -n kube-system create token headlamp` |
+
+`https://auth.collector.localhost/realms/collector` seul renvoie un JSON (clé publique et adresses du realm) : c'est normal, il sert aux applications.
+
+La console admin Keycloak n'est jamais publiée par Traefik (`/admin` répond 404, ce que vérifient les tests). Si sa connexion échoue alors que les identifiants sont bons, relancer `make -C k8s/app keycloak-admin` ; s'il répond « identifiants refusés », le compte admin a été créé avec un ancien mot de passe de `docker/.env` (il n'est défini qu'au premier démarrage du cluster).
 
 ## Cluster existant sans Calico
 
@@ -113,7 +181,7 @@ Après le déploiement, exporter uniquement le certificat public de la CA (aucun
 make -C k8s/securite export-ca
 ```
 
-Faire confiance au fichier `k8s/securite/collector-local-ca.crt` sur le poste qui exécute le navigateur.
+Faire confiance au fichier `k8s/securite/collector-local-ca.crt` sur le poste qui exécute le navigateur. Sous Windows, `k8s-up.ps1` le fait automatiquement ; les commandes ci-dessous servent aux autres systèmes ou à un ajout manuel.
 
 **Windows (magasin racine de l'utilisateur courant) :**
 
@@ -180,7 +248,7 @@ La conception du service, les routes, les contrôles d'accès, le blocage PII et
 ## Contrôles de sécurité
 
 - Traefik ne publie ni son dashboard ni son port de management.
-- Les Ingress exposent les routes API spécifiques, la racine du frontend et, sur l'hôte Keycloak, seulement `/realms` et `/resources`. Aucun chemin `/admin` n'est routé.
+- Les Ingress exposent les routes API spécifiques, la racine du frontend et, sur l'hôte Keycloak, seulement `/realms` et `/resources`. Aucun chemin `/admin` n'est routé. La console d'administration Keycloak n'est joignable que par port-forward, sur http://localhost:8180/admin (`KC_HOSTNAME_ADMIN`). `k8s-up.ps1` ouvre ce port-forward et place le realm `master` (administration uniquement) sur cette adresse (`frontendUrl`), sinon la console charge une iframe sur l'hôte public, bloquée par `X-Frame-Options`. À la main : `kubectl -n collector port-forward svc/keycloak 8180:8080`. Identifiants : `KEYCLOAK_ADMIN` et `KEYCLOAK_ADMIN_PASSWORD` de `docker/.env`.
 - Traefik route explicitement `/api/clients/**` et `/api/catalogue/**` vers les Services métier ; le préfixe `/api` est retiré. Aucun endpoint Actuator n'est publié.
 - Les middlewares appliquent HSTS, nosniff, anti-framing, Referrer-Policy, une CSP pour le frontend, le CORS restreint au frontend, une limite de débit et une taille maximale de corps sur l'API.
 - Clients et Catalogue vérifient les JWT et rôles ; la règle réseau autorise uniquement Traefik et Prometheus à joindre leurs ports HTTP. Keycloak est aussi accessible par les services métier pour la validation JWKS.
