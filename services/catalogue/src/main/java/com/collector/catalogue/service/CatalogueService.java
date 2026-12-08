@@ -12,8 +12,10 @@ import com.collector.catalogue.mapper.ArticleMapper;
 import com.collector.catalogue.model.Article;
 import com.collector.catalogue.model.Categorie;
 import com.collector.catalogue.model.StatutArticle;
+import com.collector.catalogue.model.Vendeur;
 import com.collector.catalogue.repository.ArticleRepository;
 import com.collector.catalogue.repository.CategorieRepository;
+import com.collector.catalogue.repository.VendeurRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -32,10 +34,13 @@ public class CatalogueService {
 
     private final ArticleRepository articles;
     private final CategorieRepository categories;
+    private final VendeurRepository vendeurs;
 
-    public CatalogueService(ArticleRepository articles, CategorieRepository categories) {
+    public CatalogueService(ArticleRepository articles, CategorieRepository categories,
+                            VendeurRepository vendeurs) {
         this.articles = articles;
         this.categories = categories;
+        this.vendeurs = vendeurs;
     }
 
     public List<CategorieResponse> categories() {
@@ -75,7 +80,9 @@ public class CatalogueService {
 
     @Transactional
     public ArticleResponse mettreEnVente(UUID vendeur, ArticleRequest demande) {
-        Article article = Article.mettreEnVente(vendeur, demande.titre(), demande.description(),
+        // Pseudo connu grâce aux événements Kafka du service clients ; null s'il n'est pas encore arrivé
+        String pseudo = vendeurs.findById(vendeur).map(Vendeur::getPseudo).orElse(null);
+        Article article = Article.mettreEnVente(vendeur, pseudo, demande.titre(), demande.description(),
                 demande.prixCentimes(), categorie(demande.categorie()), demande.etat());
         return ArticleMapper.versReponse(articles.save(article));
     }

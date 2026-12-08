@@ -74,6 +74,40 @@ services:
       start_period: 30s
     networks: [collector]
 
+  # Broker Kafka (mode KRaft, sans ZooKeeper) : événements entre microservices.
+  # Premier flux : clients publie les pseudos (topic clients.pseudo.v1), catalogue les lit.
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: collector-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # INTERNE : conteneurs (kafka:9092) ; HOTE : service lancé avec ./mvnw (localhost:9094)
+      KAFKA_LISTENERS: INTERNE://:9092,CONTROLLER://:9093,HOTE://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNE://kafka:9092,HOTE://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNE:PLAINTEXT,CONTROLLER:PLAINTEXT,HOTE:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNE
+      # Un seul broker : facteurs de réplication à 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Les topics sont déclarés par leur service propriétaire (NewTopic), jamais créés par erreur
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    # Publié sur 127.0.0.1 uniquement, comme PostgreSQL : services lancés en local.
+    ports:
+      - "127.0.0.1:9094:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+    networks: [collector]
+
   clients:
     build: ../services/clients
     image: collector/clients:dev
@@ -84,6 +118,8 @@ services:
       PUBLICITE_TOKEN_SECRET: ${PUBLICITE_TOKEN_SECRET:?à définir dans docker/.env}
     # Aucun port publié : le service n'est joignable que via la gateway.
     depends_on:
+      kafka:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       keycloak:
@@ -104,22 +140,36 @@ services:
       CHAT_CATALOGUE_INTERNAL_TOKEN: ${CHAT_CATALOGUE_INTERNAL_TOKEN:?à définir dans docker/.env}
     # Aucun port publié : le service n'est joignable que via la gateway.
     depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     networks: [collector]
 
-  # Migration idempotente : crée ou met à jour le rôle et la base Chat même
-  # lorsque le volume PostgreSQL existe déjà (initdb ne se relance pas).
-  chat-db-bootstrap:
+  # Migration idempotente : crée ou met à jour les rôles et bases Catalogue et Chat
+  # même lorsque le volume PostgreSQL existe déjà (database/init ne se relance pas
+  # sur un volume ancien, créé avant l'ajout de ces services).
+  db-bootstrap:
     image: postgres:16-alpine
-    container_name: collector-chat-db-bootstrap
+    container_name: collector-db-bootstrap
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        export PGPASSWORD="$POSTGRES_PASSWORD"
-        psql -v ON_ERROR_STOP=1 -h postgres -U "$POSTGRES_USER" -d postgres <<'SQL'
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        psql -v ON_ERROR_STOP=1 -h postgres -U "$$POSTGRES_USER" -d postgres <<'SQL'
+        \getenv catalogue_password CATALOGUE_DB_PASSWORD
+        SELECT 'CREATE ROLE catalogue LOGIN PASSWORD ' || quote_literal(:'catalogue_password')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'catalogue') \gexec
+        ALTER ROLE catalogue WITH LOGIN PASSWORD :'catalogue_password';
+        SELECT 'CREATE DATABASE catalogue OWNER catalogue'
+        WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'catalogue') \gexec
+        ALTER DATABASE catalogue OWNER TO catalogue;
+        REVOKE CONNECT ON DATABASE catalogue FROM PUBLIC;
+
         \getenv chat_password CHAT_DB_PASSWORD
         SELECT 'CREATE ROLE chat LOGIN PASSWORD ' || quote_literal(:'chat_password')
         WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chat') \gexec
@@ -132,6 +182,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD}
       CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD}
     depends_on:
       postgres:
@@ -154,7 +205,7 @@ services:
         condition: service_healthy
       catalogue:
         condition: service_healthy
-      chat-db-bootstrap:
+      db-bootstrap:
         condition: service_completed_successfully
     networks: [collector]
 
@@ -198,6 +249,7 @@ services:
 
 volumes:
   postgres-data:
+  kafka-data:
 
 networks:
   collector:

@@ -30,7 +30,7 @@ Cette matrice décrit les flux egress nécessaires au déploiement Kubernetes co
 - Aucun pod applicatif sélectionné ne peut initier de connexion Internet directe (les règles ne contiennent aucun ipBlock ouvert à 0.0.0.0/0 ou ::/0).
 - PostgreSQL n'accepte les connexions entrantes que depuis Clients, Catalogue et Keycloak sur TCP 5432 ; cette restriction est portée par les policies ingress existantes.
 - Prometheus initie les scrapes vers les pods ; ce trafic est couvert par les règles ingress des services et n'exige pas d'egress depuis les applications.
-- Le déploiement Kubernetes actuel ne contient pas de broker Kafka dans k8s/app. Kafka utilisé par Docker Compose n'est donc pas ajouté artificiellement à cette matrice. Si Kafka est déployé dans Kubernetes, son namespace, ses labels et ses ports devront être ajoutés explicitement avec des tests.
+- Kafka (`k8s/app/kafka.yaml`, label `app.kubernetes.io/name: kafka`, TCP 9092) n'accepte que Clients (producteur) et Catalogue (consommateur), via `kafka-ingress` et les règles egress de ces deux services. Le quorum KRaft reste en localhost dans le pod : le broker n'a besoin que du DNS en sortie. Les autres pods (frontend, chat, keycloak...) sont bloqués.
 - cert-manager, monitoring et kube-system ne sont pas isolés globalement par cette série de policies ; le périmètre est limité aux pods applicatifs collector et aux pods Traefik ciblés. Leur egress doit faire l'objet d'une analyse dédiée avant une politique cluster-wide.
 
 ## Cas particulier du plan de contrôle Kubernetes

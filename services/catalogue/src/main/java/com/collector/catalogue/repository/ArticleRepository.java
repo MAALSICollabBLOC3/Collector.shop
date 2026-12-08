@@ -6,6 +6,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Set;
@@ -25,4 +28,9 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
 
     @EntityGraph(attributePaths = "categorie")
     List<Article> findByVendeurIdOrderByCreeLeDesc(UUID vendeurId);
+
+    /** Recopie le nouveau pseudo sur tous les articles du vendeur (en vente ou retirés). */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Article a SET a.vendeurPseudo = :pseudo WHERE a.vendeurId = :vendeurId")
+    int changerPseudoVendeur(@Param("vendeurId") UUID vendeurId, @Param("pseudo") String pseudo);
 }

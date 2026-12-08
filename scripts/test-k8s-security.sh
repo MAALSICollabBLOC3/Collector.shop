@@ -113,6 +113,14 @@ contient scripts/smoke-test.sh "Email et téléphone obfusqués bloqués" "Smoke
 contient services/chat/Dockerfile "USER 10001:10001" "Image Chat non-root"
 contient k8s/securite/network-policies.yaml "port: 8083" "Traefik autorisé à joindre Chat sur 8083"
 
+# Kafka : broker interne, joignable uniquement par Clients et Catalogue.
+contient k8s/app/kustomization.yaml "kafka.yaml" "Kafka inclus dans le Kustomize applicatif"
+contient k8s/app/kafka.yaml "runAsNonRoot: true" "Broker Kafka non-root"
+contient k8s/app/kafka.yaml "enableServiceLinks: false" "Variables KAFKA_* injectées par Kubernetes désactivées"
+contient k8s/app/kafka.yaml "KAFKA_AUTO_CREATE_TOPICS_ENABLE" "Topics créés uniquement par leur service propriétaire"
+contient k8s/securite/network-policies.yaml "name: kafka-ingress" "Ingress Kafka limité à Clients et Catalogue"
+contient k8s/securite/network-policies.yaml "port: 9092" "Clients et Catalogue autorisés vers Kafka sur 9092"
+
 
 section_contient k8s/securite/network-policies.yaml catalogue-ingress "app.kubernetes.io/name: chat" "Catalogue autorise le pod Chat sur le port interne"
 section_contient k8s/securite/network-policies.yaml keycloak-ingress "app.kubernetes.io/name: chat" "Keycloak autorise le pod Chat pour le JWKS"

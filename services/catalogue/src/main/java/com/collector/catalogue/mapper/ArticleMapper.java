@@ -20,6 +20,7 @@ public final class ArticleMapper {
                 article.getPrixCentimes(),
                 article.getCategorie().getCode(),
                 article.getCategorie().getLibelle(),
+                article.getVendeurPseudo(),
                 article.getEtat(),
                 article.getStatut(),
                 article.getCreeLe(),

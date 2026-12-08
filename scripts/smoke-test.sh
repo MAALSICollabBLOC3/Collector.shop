@@ -55,7 +55,10 @@ verifier "Front : route Angular /profil servie (application monopage)" "200" "$(
 CONFIG=$(curl -s --max-time "$DELAI" "$FRONT_URL/config.json")
 verifier "Front : config.json pointe vers la gateway" "$GATEWAY_URL/api" "$(jq -r '.apiUrl // empty' <<<"$CONFIG")"
 
-if curl -s -D - -o /dev/null --max-time "$DELAI" "$FRONT_URL/" | grep -qi '^content-security-policy:'; then
+# En-têtes lus d'abord : "curl | grep -q" avec pipefail échoue au hasard
+# (grep s'arrête au premier résultat, curl reçoit SIGPIPE et sort en erreur 23).
+ENTETES_FRONT="$(curl -s -D - -o /dev/null --max-time "$DELAI" "$FRONT_URL/")"
+if grep -qi '^content-security-policy:' <<<"$ENTETES_FRONT"; then
   ok "Front : en-tête Content-Security-Policy présent"
 else
   echec "Front : en-tête Content-Security-Policy absent"
@@ -170,10 +173,11 @@ else
         "$(jq -r '.modeCiblage // empty' <<<"$REPONSE_PUB")"
       verifier "L'article mis en vente est proposé au partenaire" "$ARTICLE_ID" \
         "$(jq -r --arg id "$ARTICLE_ID" '.annonces[]? | select(.articleId == $id) | .articleId' <<<"$REPONSE_PUB" | head -n 1)"
-      if curl -s -D - -o /dev/null --max-time "$DELAI" \
+      ENTETES_PUB="$(curl -s -D - -o /dev/null --max-time "$DELAI" \
         -H "X-Partner-Key: $PARTENAIRE_CLE" \
         -H "X-Collector-Audience-Token: $JETON_AUDIENCE" \
-        "$GATEWAY_URL/api/publicite/partenaires/$PARTENAIRE_ID/annonces?limite=3" | grep -qi '^cache-control:.*no-store'; then
+        "$GATEWAY_URL/api/publicite/partenaires/$PARTENAIRE_ID/annonces?limite=3")"
+      if grep -qi '^cache-control:.*no-store' <<<"$ENTETES_PUB"; then
         ok "Réponse partenaire non mise en cache"
       else
         echec "Réponse partenaire sans no-store"

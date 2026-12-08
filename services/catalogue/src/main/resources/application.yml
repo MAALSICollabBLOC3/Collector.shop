@@ -22,6 +22,14 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  # Kafka : le catalogue lit les pseudos publiés par le service clients
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: catalogue
+      # Premier démarrage : on relit tout le topic (compacté) pour connaître tous les pseudos
+      auto-offset-reset: earliest
+
   mvc:
     problemdetails:
       enabled: true             # erreurs au format standard RFC 9457
@@ -63,3 +71,7 @@ management:
 
 chat:
   internal-token: ${CHAT_CATALOGUE_INTERNAL_TOKEN:}
+
+collector:
+  kafka:
+    topic-pseudos: clients.pseudo.v1

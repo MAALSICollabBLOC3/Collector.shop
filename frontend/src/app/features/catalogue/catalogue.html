@@ -31,6 +31,9 @@
       <h2>{{ article.titre }}</h2>
       <p class="prix">{{ formaterPrix(article.prixCentimes) }}</p>
       <p class="meta">{{ article.categorieLibelle }} · {{ libelleEtat(article.etat) }}</p>
+      @if (article.vendeurPseudo) {
+        <p class="meta vendeur">Vendu par <strong>{{ article.vendeurPseudo }}</strong></p>
+      }
       <p class="description">{{ article.description }}</p>
       <a class="bouton secondaire contacter" [routerLink]="['/chat']" [queryParams]="{ article: article.id }">Contacter le vendeur</a>
     </li>

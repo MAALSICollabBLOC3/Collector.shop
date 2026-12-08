@@ -223,6 +223,14 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    # Publication des événements (pseudos) sur Kafka.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kafka
+      ports:
+        - protocol: TCP
+          port: 9092
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -251,6 +259,14 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    # Lecture des événements (pseudos) sur Kafka.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kafka
+      ports:
+        - protocol: TCP
+          port: 9092
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -455,3 +471,31 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+
+# ---------------------------------------------------------------------------
+# Kafka : seuls Clients (producteur) et Catalogue (consommateur) joignent le
+# broker sur 9092. Le quorum KRaft reste en localhost dans le pod : aucun
+# egress nécessaire hors DNS.
+# ---------------------------------------------------------------------------
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-ingress
+  namespace: collector
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kafka
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clients
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: catalogue
+      ports:
+        - protocol: TCP
+          port: 9092
