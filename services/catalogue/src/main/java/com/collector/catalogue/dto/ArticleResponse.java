@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * Article tel que renvoyé par l'API. L'identifiant du vendeur n'est pas exposé
- * (donnée personnelle) : seul le vendeur voit ses articles dans « mes articles ».
+ * (donnée personnelle) : seul son pseudo public est affiché (null s'il n'est pas encore connu).
  */
 public record ArticleResponse(
         UUID id,
@@ -17,6 +17,7 @@ public record ArticleResponse(
         int prixCentimes,
         String categorie,
         String categorieLibelle,
+        String vendeurPseudo,
         EtatArticle etat,
         StatutArticle statut,
         Instant creeLe,

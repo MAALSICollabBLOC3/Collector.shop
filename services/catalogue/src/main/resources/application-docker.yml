@@ -4,6 +4,9 @@ spring:
   datasource:
     url: jdbc:postgresql://postgres:5432/catalogue
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+
   security:
     oauth2:
       resourceserver:

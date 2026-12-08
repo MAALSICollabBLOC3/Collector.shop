@@ -25,6 +25,10 @@ public class Article {
     @Column(name = "vendeur_id", nullable = false, updatable = false)
     private UUID vendeurId;
 
+    /** Pseudo public du vendeur, recopié depuis le service clients (null tant qu'il est inconnu). */
+    @Column(name = "vendeur_pseudo", length = 30)
+    private String vendeurPseudo;
+
     private String titre;
 
     private String description;
@@ -52,11 +56,12 @@ public class Article {
         // pour JPA
     }
 
-    public static Article mettreEnVente(UUID vendeurId, String titre, String description,
+    public static Article mettreEnVente(UUID vendeurId, String vendeurPseudo, String titre, String description,
                                         int prixCentimes, Categorie categorie, EtatArticle etat) {
         Article article = new Article();
         article.id = UUID.randomUUID();
         article.vendeurId = vendeurId;
+        article.vendeurPseudo = vendeurPseudo;
         article.statut = StatutArticle.EN_VENTE;
         article.creeLe = Instant.now();
         article.modifier(titre, description, prixCentimes, categorie, etat);
@@ -92,6 +97,10 @@ public class Article {
 
     public UUID getVendeurId() {
         return vendeurId;
+    }
+
+    public String getVendeurPseudo() {
+        return vendeurPseudo;
     }
 
     public String getTitre() {

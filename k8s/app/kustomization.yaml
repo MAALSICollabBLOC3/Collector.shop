@@ -13,6 +13,7 @@ labels:
 resources:
   - namespace.yaml
   - postgres.yaml
+  - kafka.yaml
   - keycloak.yaml
   - clients.yaml
   - catalogue.yaml

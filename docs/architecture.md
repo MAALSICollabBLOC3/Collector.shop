@@ -35,8 +35,20 @@ Les services applicatifs sont des Services `ClusterIP`. Les NetworkPolicies Cali
 | Catalogue | Lecture publique, gestion VENDEUR et contrôle de propriété | `services/catalogue/src/`, `k8s/app/catalogue.yaml` |
 | Keycloak | Authentification, émission des JWT et rôles | `keycloak/`, `k8s/app/keycloak.yaml` |
 | PostgreSQL | Persistance des services | `database/`, `k8s/app/postgres.yaml` |
+| Kafka | Événements entre services (pseudo des vendeurs : Clients → Catalogue) | `docker/docker-compose.yml`, `k8s/app/kafka.yaml`, `services/*/src/main/java/**/evenement/` |
 | Observabilité | Prometheus, Grafana, Loki, Alloy | `k8s/monitoring/`, `docker/docker-compose.monitoring.yml` |
 | Sécurité Kubernetes | cert-manager, TLS local, Traefik et NetworkPolicies | `k8s/securite/` |
+
+## Événements entre services (Kafka)
+
+Les services ne s'appellent pas pour lire les données des autres : le propriétaire de la donnée publie un événement, les autres en gardent une copie locale. Voir [ADR 005](./decisions/005-kafka-evenements.md).
+
+```text
+Clients ── clients.pseudo.v1 {clientId, pseudo, modifieLe} ──→ Kafka ──→ Catalogue
+           (création du profil, changement de pseudo)                    table vendeur + article.vendeur_pseudo
+```
+
+Le catalogue renvoie `vendeurPseudo` dans chaque article (null tant que le pseudo n'est pas reçu). Kafka tourne dans Docker Compose et sur Kubernetes (`k8s/app/kafka.yaml`, accessible seulement depuis Clients et Catalogue).
 
 ## Contrôles d'accès
 

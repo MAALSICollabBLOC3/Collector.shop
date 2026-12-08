@@ -5,15 +5,18 @@ import com.collector.clients.dto.ModifierConsentementPubliciteRequest;
 import com.collector.clients.dto.ModifierInteretsRequest;
 import com.collector.clients.dto.ModifierProfilRequest;
 import com.collector.clients.dto.ProfilResponse;
+import com.collector.clients.evenement.PseudoClientModifie;
 import com.collector.clients.exception.CompteSuspenduException;
 import com.collector.clients.exception.ConsentementPubliciteRequisException;
 import com.collector.clients.exception.PseudoDejaPrisException;
 import com.collector.clients.mapper.ClientMapper;
 import com.collector.clients.model.Client;
 import com.collector.clients.repository.ClientRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Service
@@ -23,10 +26,13 @@ public class ClientService {
 
     private final ClientRepository clientRepository;
     private final JetonAudienceService jetonAudienceService;
+    private final ApplicationEventPublisher evenements;
 
-    public ClientService(ClientRepository clientRepository, JetonAudienceService jetonAudienceService) {
+    public ClientService(ClientRepository clientRepository, JetonAudienceService jetonAudienceService,
+                         ApplicationEventPublisher evenements) {
         this.clientRepository = clientRepository;
         this.jetonAudienceService = jetonAudienceService;
+        this.evenements = evenements;
     }
 
     /** Renvoie le profil de la personne connectée, créé automatiquement à sa première visite. */
@@ -42,8 +48,12 @@ public class ClientService {
         if (clientRepository.existsByPseudoIgnoreCaseAndIdNot(demande.pseudo(), client.getId())) {
             throw new PseudoDejaPrisException(demande.pseudo());
         }
+        boolean pseudoChange = !client.getPseudo().equals(demande.pseudo());
         client.modifierProfil(demande.pseudo(), demande.prenom(), demande.nom(), demande.langue());
         clientRepository.saveAndFlush(client);
+        if (pseudoChange) {
+            publierPseudo(client);
+        }
         return ClientMapper.versProfil(client, identite);
     }
 
@@ -81,12 +91,19 @@ public class ClientService {
                     identite.prenom(),
                     identite.nom(),
                     langueSupportee(identite.locale()));
-            return clientRepository.findById(identite.id()).orElseThrow();
+            Client cree = clientRepository.findById(identite.id()).orElseThrow();
+            publierPseudo(cree);
+            return cree;
         });
         if (client.estSuspendu()) {
             throw new CompteSuspenduException();
         }
         return client;
+    }
+
+    /** Publié sur Kafka après validation de la transaction (voir PseudoKafkaPublisher). */
+    private void publierPseudo(Client client) {
+        evenements.publishEvent(new PseudoClientModifie(client.getId(), client.getPseudo(), Instant.now()));
     }
 
     /**

@@ -22,6 +22,15 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  # Kafka : publication des pseudos (topic lu par le catalogue)
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      acks: all
+      properties:
+        # Kafka indisponible : on abandonne vite au lieu de bloquer la requête HTTP 60 s
+        max.block.ms: 5000
+
   mvc:
     problemdetails:
       enabled: true             # erreurs au format standard RFC 9457
@@ -57,3 +66,7 @@ management:
     health:
       probes:
         enabled: true           # /actuator/health/liveness et /readiness (Kubernetes)
+
+collector:
+  kafka:
+    topic-pseudos: clients.pseudo.v1
