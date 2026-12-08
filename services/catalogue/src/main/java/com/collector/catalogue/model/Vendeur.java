@@ -29,15 +29,7 @@ public class Vendeur {
         // pour JPA
     }
 
-    public UUID getId() {
-        return id;
-    }
-
     public String getPseudo() {
         return pseudo;
-    }
-
-    public Instant getModifieLe() {
-        return modifieLe;
     }
 }

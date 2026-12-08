@@ -93,6 +93,29 @@ class PseudoKafkaTest {
         assertThat(evenement.propertyNames()).containsExactlyInAnyOrder("clientId", "pseudo", "modifieLe");
     }
 
+    @Test
+    void modifierLeProfilSansChangerDePseudoNePubliePasDeNouvelEvenement() throws Exception {
+        UUID id = UUID.randomUUID();
+        String pseudo = "stable-" + id.toString().substring(0, 6).replaceAll("[0-9]", "s");
+        String profil = """
+                {"pseudo": "%s", "prenom": "%s", "nom": "Martin", "langue": "fr"}
+                """;
+        mockMvc.perform(put("/clients/me").with(acheteur(id))
+                        .contentType(MediaType.APPLICATION_JSON).content(profil.formatted(pseudo, "Julie")))
+                .andExpect(status().isOk());
+        attendreEvenement(id, pseudo);
+
+        // Même pseudo, autre prénom : rien à publier (le prénom ne quitte jamais le service clients)
+        mockMvc.perform(put("/clients/me").with(acheteur(id))
+                        .contentType(MediaType.APPLICATION_JSON).content(profil.formatted(pseudo, "Juliette")))
+                .andExpect(status().isOk());
+        for (int i = 0; i < 4; i++) {
+            consumer.poll(Duration.ofMillis(500)).forEach(recus::add);
+        }
+        // Un événement à la création du profil (pseudo par défaut), un au changement de pseudo
+        assertThat(recus.stream().filter(r -> id.toString().equals(r.key()))).hasSize(2);
+    }
+
     /** Attend un événement de ce client dont le pseudo commence par le préfixe donné. */
     private JsonNode attendreEvenement(UUID id, String prefixePseudo) {
         return await().atMost(Duration.ofSeconds(30)).until(() -> {
