@@ -22,6 +22,15 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  # Kafka : publication des pseudos (topic lu par le catalogue)
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      acks: all
+      properties:
+        # Kafka indisponible : on abandonne vite au lieu de bloquer la requête HTTP 60 s
+        max.block.ms: 5000
+
   mvc:
     problemdetails:
       enabled: true             # erreurs au format standard RFC 9457
@@ -35,12 +44,29 @@ spring:
           # où récupérer les clés publiques pour vérifier la signature
           jwk-set-uri: http://localhost:8180/realms/collector/protocol/openid-connect/certs
 
+publicite:
+  token-secret: ${PUBLICITE_TOKEN_SECRET:}
+
 management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus : métriques lues par Prometheus (k8s/monitoring/servicemonitors.yaml)
+        include: health,prometheus
+  metrics:
+    # Nom du service ajouté à toutes les métriques, pour les distinguer dans Grafana
+    tags:
+      application: ${spring.application.name}
+    # Histogramme des temps de réponse HTTP : permet de calculer les percentiles
+    # (p95, p99) dans Prometheus, utiles pour analyser les tests de charge
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       probes:
         enabled: true           # /actuator/health/liveness et /readiness (Kubernetes)
+
+collector:
+  kafka:
+    topic-pseudos: clients.pseudo.v1

@@ -1,0 +1,31 @@
+# Ressources applicatives hors Helm. Traefik et les routes sont gérés par k8s/securite ; la Spring Cloud Gateway n'est pas déployée dans Kubernetes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: collector
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: collector-shop
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - kafka.yaml
+  - keycloak.yaml
+  - clients.yaml
+  - catalogue.yaml
+  - chat.yaml
+  - frontend.yaml
+
+images:
+  - name: ghcr.io/maalsicollabbloc3/collector-clients
+    newTag: 6652db5
+  - name: ghcr.io/maalsicollabbloc3/collector-catalogue
+    newTag: 6652db5
+  - name: ghcr.io/maalsicollabbloc3/collector-frontend
+    newTag: 6652db5
+  - name: ghcr.io/maalsicollabbloc3/collector-chat
+    newTag: 6652db5

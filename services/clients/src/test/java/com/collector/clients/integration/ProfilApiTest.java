@@ -11,15 +11,22 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Base64;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Teste l'API de bout en bout (sécurité, validation, base PostgreSQL réelle via Testcontainers).
  * Le JWT est simulé : la vérification de signature auprès de Keycloak est testée à l'étape de validation manuelle.
  */
-@SpringBootTest
+@SpringBootTest(properties = "publicite.token-secret=test-key-not-secret-test-key-not-secret")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ProfilApiTest {
@@ -64,6 +71,8 @@ class ProfilApiTest {
                 .andExpect(jsonPath("$.prenom").value("Julie"))
                 .andExpect(jsonPath("$.email").value("julie@collector.test"))
                 .andExpect(jsonPath("$.langue").value("fr"))
+                .andExpect(jsonPath("$.consentementPublicite").value(false))
+                .andExpect(jsonPath("$.dateConsentementPublicite").value(nullValue()))
                 .andExpect(jsonPath("$.estVendeur").value(true))
                 .andExpect(jsonPath("$.roles", containsInAnyOrder("ACHETEUR", "VENDEUR")));
 
@@ -134,6 +143,64 @@ class ProfilApiTest {
                         .content("{\"interets\": [\"posters\"]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.interets", containsInAnyOrder("posters")));
+    }
+
+    @Test
+    void aucunJetonPublicitaireSansConsentement() throws Exception {
+        mockMvc.perform(post("/clients/me/jeton-publicite")
+                        .with(utilisateur(UUID.randomUUID(), "ACHETEUR")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unConsentementExplicitePermetUnJetonTemporaireSansIdentite() throws Exception {
+        UUID id = UUID.randomUUID();
+        mockMvc.perform(put("/clients/me/interets").with(utilisateur(id, "ACHETEUR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"interets\": [\"baskets\", \"star-wars\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/clients/me/consentement-publicite").with(utilisateur(id, "ACHETEUR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autorise\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.consentementPublicite").value(true))
+                .andExpect(jsonPath("$.dateConsentementPublicite").isNotEmpty());
+
+        String reponse = mockMvc.perform(post("/clients/me/jeton-publicite")
+                        .with(utilisateur(id, "ACHETEUR")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andReturn().getResponse().getContentAsString();
+        String jeton = com.jayway.jsonpath.JsonPath.read(reponse, "$.jeton");
+        String[] segments = jeton.split("\\.");
+        String charge = new String(Base64.getUrlDecoder().decode(segments[1]), StandardCharsets.UTF_8);
+
+        org.junit.jupiter.api.Assertions.assertEquals(3, segments.length);
+        org.junit.jupiter.api.Assertions.assertTrue(charge.contains("\"aud\":\"collector-publicite\""));
+        org.junit.jupiter.api.Assertions.assertTrue(charge.contains("\"baskets\""));
+        org.junit.jupiter.api.Assertions.assertTrue(charge.contains("\"star-wars\""));
+        org.junit.jupiter.api.Assertions.assertFalse(charge.contains(id.toString()));
+        org.junit.jupiter.api.Assertions.assertFalse(charge.contains("julie@collector.test"));
+    }
+
+    @Test
+    void leConsentementPublicitairePeutEtreRetire() throws Exception {
+        UUID id = UUID.randomUUID();
+        mockMvc.perform(put("/clients/me/consentement-publicite").with(utilisateur(id, "ACHETEUR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autorise\": true}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/clients/me/consentement-publicite").with(utilisateur(id, "ACHETEUR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autorise\": false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.consentementPublicite").value(false))
+                .andExpect(jsonPath("$.dateConsentementPublicite").value(nullValue()));
+
+        mockMvc.perform(post("/clients/me/jeton-publicite").with(utilisateur(id, "ACHETEUR")))
+                .andExpect(status().isForbidden());
     }
 
     @Test

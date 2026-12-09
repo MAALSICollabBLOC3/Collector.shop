@@ -26,7 +26,8 @@ import { SessionService } from '../../core/auth/session.service';
 
     <section aria-labelledby="titre-catalogue" class="carte">
       <h2 id="titre-catalogue">Catalogue</h2>
-      <p>Le catalogue, consultable sans compte, arrive bientôt.</p>
+      <p>Parcourez les objets mis en vente par les collectionneurs, sans même créer de compte.</p>
+      <a routerLink="/catalogue" class="bouton">Voir le catalogue</a>
     </section>
   `,
   styles: `

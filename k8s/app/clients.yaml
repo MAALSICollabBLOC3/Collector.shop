@@ -1,0 +1,95 @@
+# =============================================================================
+#  Service "clients" (Spring Boot) : profils acheteur / vendeur
+# =============================================================================
+#  Profil Spring "docker" : il pointe déjà vers postgres:5432 et keycloak:8080,
+#  qui sont aussi les noms des Services Kubernetes. Seul l'issuer change :
+#  c'est l'adresse publique de Keycloak, écrite dans les tokens.
+#  Joignable via Traefik ; validation JWT et rôles conservés dans le service.
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: clients
+  labels:
+    app.kubernetes.io/name: clients
+spec:
+  selector:
+    app.kubernetes.io/name: clients
+  ports:
+    - name: http # nom attendu par le ServiceMonitor collector-spring-services
+      port: 8081
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clients
+  labels:
+    app.kubernetes.io/name: clients
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clients
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clients
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clients
+          # Tag fixé dans kustomization.yaml (images:)
+          image: ghcr.io/maalsicollabbloc3/collector-clients
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: docker
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+              value: https://auth.collector.localhost/realms/collector
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+              value: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+            - name: PUBLICITE_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: PUBLICITE_TOKEN_SECRET
+            - name: CLIENTS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: collector-secrets, key: CLIENTS_DB_PASSWORD }
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          # Démarrage JVM + migrations Flyway : jusqu'à 3 min
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 15
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

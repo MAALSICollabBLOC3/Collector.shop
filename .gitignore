@@ -3,6 +3,9 @@
 *.env
 !.env.example
 
+# CA publique générée localement par cert-manager (ne jamais commiter)
+k8s/securite/collector-local-ca.crt
+
 # Java / Maven
 target/
 *.class

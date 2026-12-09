@@ -1,34 +1,37 @@
 # Monitoring et observabilité
 
-> **Statut : cible décrite par le PDF.** Les fichiers de configuration d’observabilité existent dans l’arborescence, mais sont actuellement vides.
+## Architecture
 
-## Architecture cible
-
-Le PDF prévoit un namespace dédié au monitoring, avec une installation Helm :
-
-- **Prometheus** collecte les métriques applicatives, notamment sur `/actuator/prometheus`.
+Le monitoring Kubernetes collecte les métriques applicatives et l'état du cluster :
+- **Prometheus** collecte les endpoints Actuator `/actuator/prometheus` de Clients et Catalogue, les métriques Keycloak et celles de Traefik.
 - **Grafana** expose les tableaux de bord.
 - **Loki** reçoit les logs.
-- **Tempo** reçoit les traces.
+- **Alloy** collecte les logs des pods et les transmet à Loki.
 
-Les services Spring et la gateway sont prévus avec Actuator et Micrometer. Les manifestes ServiceMonitor configurent la collecte ; les règles Prometheus portent les alertes et les tableaux de bord Grafana couvrent la vue d’ensemble des microservices, la JVM et Keycloak.
+La Spring Cloud Gateway n'est pas déployée sur Kubernetes. Elle reste présente dans l'environnement Docker Compose, où sa CI vérifie son routage et sa sécurité ; elle n'a donc pas de ServiceMonitor Kubernetes.
 
 ## Fichiers correspondants
 
 | Élément | Fichiers |
-| --- | --- |
+|---|---|
 | Valeurs Helm Prometheus, Grafana et Alertmanager | `k8s/monitoring/values-kube-prometheus-stack.yaml` |
-| Valeurs Helm Loki, Alloy et Tempo | `k8s/monitoring/values-loki.yaml`, `values-alloy.yaml`, `values-tempo.yaml` |
+| Valeurs Helm Loki et Alloy | `k8s/monitoring/values-loki.yaml`, `values-alloy.yaml` |
 | Cibles Prometheus | `k8s/monitoring/servicemonitors.yaml` |
+| ServiceMonitor Traefik | activé par la cible `traefik-servicemonitor` du Makefile |
 | Alertes | `k8s/monitoring/prometheus-rules.yaml` |
-| Accès Grafana | `k8s/monitoring/grafana-ingress.yaml` |
 | Tableaux de bord | `k8s/monitoring/dashboards/` |
 | Déploiement Helm | `scripts/deploy-monitoring.sh` |
-| Option de monitoring Docker local | `docker/docker-compose.monitoring.yml` |
-| Métriques métier des services | `services/*/src/main/java/com/projet/*/metrics/` |
 
-Le PDF distingue la stack Kubernetes installée avec Helm de l’environnement Compose local optionnel.
+## Déploiement et vérification
 
-## Mise en œuvre restante
+```bash
+./scripts/deploy-monitoring.sh
+./scripts/deploy-monitoring.sh grafana
+./scripts/deploy-monitoring.sh prometheus
+```
 
-Renseigner les fichiers de valeurs Helm, les ServiceMonitors, règles et tableaux de bord, ainsi que le script d’installation. Vérifier ensuite que les endpoints Actuator sont activés et accessibles uniquement selon les besoins du monitoring.
+Le ServiceMonitor commun cible les services Clients et Catalogue dans le namespace `collector`. Traefik expose ses métriques dans son namespace et son ServiceMonitor est activé après la création du CRD Prometheus Operator.
+
+Les métriques applicatives sont exposées sur les ports internes des services ; les NetworkPolicies autorisent Prometheus depuis le namespace `monitoring`. Aucun Ingress public n'est créé pour Prometheus, Grafana ou les endpoints Actuator.
+
+Le déploiement de monitoring n'est pas un test de sécurité à lui seul : consulter les cibles Prometheus, les règles d'alerte et les journaux d'exécution afin de vérifier que la collecte est effective.

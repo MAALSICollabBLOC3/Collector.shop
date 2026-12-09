@@ -10,8 +10,12 @@ Dockerfile  text eol=lf
 *.yml       text eol=lf
 *.yaml      text eol=lf
 
+# Recettes exécutées par bash (un \r en fin de ligne les ferait échouer)
+Makefile    text eol=lf
+
 # Scripts Windows
 *.cmd       text eol=crlf
+*.ps1       text eol=crlf
 
 # Binaires
 *.ico       binary

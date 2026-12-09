@@ -1,9 +1,10 @@
 # ADR 003 — Minikube comme environnement Kubernetes cible
 
-- **Statut :** proposé
-- **Contexte :** le projet doit pouvoir démontrer un déploiement Kubernetes local et reproductible sans nécessiter un cluster cloud.
-- **Décision :** utiliser Minikube pour héberger l’application et ses composants, avec des manifestes Kubernetes versionnés. Installer la stack de monitoring séparément avec Helm.
-- **Conséquences :** les images doivent être disponibles dans l’environnement Minikube ; l’Ingress donne accès au front, à l’API et à Keycloak. Les valeurs d’environnement et secrets sont injectés par ConfigMaps et Secrets. Les tests smoke s’exécutent contre les endpoints exposés.
-- **Fichiers correspondants :** `k8s/`, `scripts/minikube-setup.sh`, `scripts/load-images.sh`, `scripts/deploy-app.sh`, `scripts/deploy-monitoring.sh`, `scripts/smoke-test-k8s.sh`.
+- **Statut :** accepté
+- **Date :** 2026-12-06
+- **Contexte :** le projet doit démontrer un déploiement Kubernetes local et reproductible sans nécessiter un cluster cloud.
+- **Décision :** utiliser Minikube avec Calico comme CNI afin d'appliquer les NetworkPolicies. Installer cert-manager, Traefik et la stack de monitoring avec des charts Helm versionnés ; déployer les workloads applicatifs avec Kustomize.
+- **Conséquences :** les images doivent être disponibles dans l'environnement Minikube. Les secrets sont injectés depuis la configuration locale vers des Secrets Kubernetes. Les tests applicatifs tournent dans la CI ; les contrôles de runtime TLS/réseau sont lancés par un smoke test séparé sur Minikube.
+- **Fichiers correspondants :** `k8s/`, `scripts/k8s-up.ps1`, `scripts/smoke-test-k8s.sh`, `scripts/test-k8s-security.sh`.
 
-Les fichiers cités définissent l’emplacement prévu pour cette décision. Les manifestes et scripts de déploiement doivent encore être implémentés.
+Le cluster local est un environnement de démonstration. La CA auto-signée et le stockage natif des Secrets Kubernetes ne constituent pas une configuration de production.

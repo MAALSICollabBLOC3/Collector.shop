@@ -1,49 +1,100 @@
-# Déploiement
+# Déploiement de Collector.shop
 
-> **Statut : procédure cible.** Les fichiers Compose, les manifestes Kubernetes et les scripts de déploiement cités sont présents, mais vides. Ils doivent être renseignés avant de pouvoir exécuter les déploiements décrits ici.
+## Minikube local
 
-## Environnements prévus
+Le déploiement Kubernetes utilise Calico pour appliquer les objets `NetworkPolicy`. **Traefik est l'unique point d'entrée HTTP(S)** : il termine TLS, applique les middlewares de sécurité et route directement vers le frontend, Clients, Catalogue et Keycloak. La Spring Cloud Gateway reste utilisée dans Docker Compose et les tests associés, mais n'est pas déployée dans Kubernetes.
 
-### Docker Compose — test local
+### Préparer et lancer
 
-`docker/docker-compose.yml` est destiné à lancer PostgreSQL, Keycloak, les services, la gateway et le front. Les configurations optionnelles sont séparées :
+```bash
+cp docker/.env.example docker/.env
+# Remplacer toutes les valeurs change-me* par des secrets aléatoires forts.
+# PUBLICITE_TOKEN_SECRET et PUBLICITE_PARTNER_API_KEY doivent avoir au moins 32 caractères.
+make -C k8s/app deploy
+```
 
-- `docker/docker-compose.monitoring.yml` : monitoring local.
-- `docker/config/frontend-config.json` : configuration du front pour Compose.
+La cible orchestre :
+1. démarrage / contrôle Minikube et Calico ;
+2. installation de cert-manager et de ses CRDs ;
+3. installation de Traefik depuis son chart OCI officiel ;
+4. création de la CA locale, du ClusterIssuer CA et du certificat TLS ;
+5. suppression d'une éventuelle ancienne release Helm Spring Cloud Gateway ;
+6. application des NetworkPolicies et middlewares Traefik ;
+7. déploiement de PostgreSQL, Keycloak, Clients, Catalogue et frontend.
 
-### Minikube — déploiement cible
+Démarrer ensuite `minikube tunnel` dans un terminal séparé si le système le requiert. Sous Windows, utiliser `scripts/k8s-up.ps1`, qui gère le tunnel et les port-forwards.
 
-Les manifestes applicatifs sont regroupés sous `k8s/` :
+**Attention :** un cluster Minikube existant sans Calico n'est pas modifié silencieusement. Sauvegarder ses données avant de le recréer : `minikube delete` et `-Reinitialiser` suppriment les volumes du cluster.
 
-- `k8s/namespace.yaml` et `k8s/ingress.yaml` : namespace et accès HTTP.
-- `k8s/database/` : secret, PVC, StatefulSet, Service et ConfigMap d’initialisation PostgreSQL.
-- `k8s/keycloak/` : secret, realm, Deployment et Service.
-- `k8s/gateway/` et `k8s/services/{produits,commandes,paiements}/` : configuration, Deployment, Service et secrets applicatifs.
-- `k8s/frontend/` : ConfigMap, Deployment et Service.
-- `k8s/monitoring/` : paramètres Helm, ServiceMonitors, règles et tableaux de bord.
+## Adresses Kubernetes
 
-Le dépôt prévoit des manifestes Kubernetes écrits directement en YAML et une installation Helm distincte pour la stack de monitoring.
+| Composant | URL |
+|---|---|
+| Frontend | https://collector.localhost |
+| API Clients | https://collector.localhost/api/clients |
+| API Catalogue | https://collector.localhost/api/catalogue |
+| API partenaire publicité | https://collector.localhost/api/publicite/partenaires/{partenaire}/annonces |
+| Keycloak (OIDC) | https://auth.collector.localhost |
 
-## Ordre de déploiement visé
+Le dashboard Traefik n'est pas exposé. L'administration Keycloak `/admin` et les routes Actuator ne sont pas publiées.
 
-1. Préparer Minikube et son addon Ingress.
-2. Charger ou construire les images Docker des composants.
-3. Déployer PostgreSQL, puis Keycloak.
-4. Déployer la gateway, les services métier et le front.
-5. Installer le monitoring si nécessaire.
-6. Exécuter les tests smoke via l’Ingress.
+## Autorité de certification locale
 
-Les scripts prévus pour automatiser ces étapes sont `scripts/minikube-setup.sh`, `scripts/build-images.sh`, `scripts/load-images.sh`, `scripts/deploy-app.sh`, `scripts/deploy-monitoring.sh` et `scripts/smoke-test-k8s.sh`. Tous sont actuellement des emplacements vides ; aucun déploiement automatisé n'est donc encore disponible.
+En l'absence de domaine public, cert-manager établit la chaîne `selfSigned → Certificate CA → ClusterIssuer ca`. Le certificat feuille couvre `collector.localhost` et `auth.collector.localhost`, est stocké dans le Secret `collector/collector-tls` et est référencé par les Ingress Traefik.
 
-## Configuration et secrets
+Exporter uniquement la partie publique de la CA :
 
-Le modèle de variables Docker est `.env.example` à la racine. Les secrets Kubernetes sont prévus dans `k8s/database/`, `k8s/keycloak/` et `k8s/services/*/`. Les secrets ne doivent pas être inscrits dans les ConfigMaps ni dans le code source.
+```bash
+make -C k8s/securite export-ca
+```
 
-Les profils Spring prévus sont `application-docker.yml` et `application-k8s.yml` dans `gateway/src/main/resources/` et `services/*/src/main/resources/`. Ils doivent ne contenir que les différences propres à l’environnement.
+Importer `k8s/securite/collector-local-ca.crt` dans le magasin de confiance du poste de démonstration. Les instructions Windows/macOS/Linux figurent dans [k8s/README.md](../k8s/README.md#tls-local-et-confiance-ca). Ne jamais exporter ni commiter le Secret privé `cert-manager/collector-local-ca`.
 
-## Outils et documentation associée
+Vérifier l'émission et le renouvellement :
 
-- Choix de Minikube : [ADR 003 — Minikube](./decisions/003-minikube.md).
-- Choix de séparation des bases : [ADR 002 — base logique par service](./decisions/002-database-per-service.md).
-- Cycle CI : [cicd.md](./cicd.md).
-- Tests avant/après déploiement : [tests.md](./tests.md).
+```bash
+kubectl -n cert-manager get certificate collector-local-ca
+kubectl -n collector get certificate collector-tls
+kubectl get clusterissuer collector-selfsigned collector-ca
+cmctl status certificate collector-tls -n collector
+```
+
+## Chart Helm et versions
+
+| Composant | Référence | Version |
+|---|---|---|
+| cert-manager | `oci://quay.io/jetstack/charts/cert-manager` | `v1.21.3` |
+| Traefik | `oci://ghcr.io/traefik/helm/traefik` | `43.1.0` |
+
+Les paramètres versionnés se trouvent dans `k8s/securite/values-cert-manager.yaml` et `k8s/securite/values-traefik.yaml`.
+
+## Routage et sécurité réseau
+
+Traefik route les chemins publics :
+- `/api/clients/**` vers le Service Kubernetes `clients:8081`, après retrait du préfixe `/api` ;
+- `/api/catalogue/**` vers `catalogue:8082`, après retrait du préfixe `/api` ;
+- `/api/publicite/partenaires/**` vers `catalogue:8082`, après retrait du préfixe `/api` ; cette route server-to-server vérifie la clé partenaire et le jeton d'audience ;
+- `/` vers le frontend ;
+- `/realms/**` et `/resources/**` sur l'hôte `auth.collector.localhost` vers Keycloak.
+
+Traefik applique HSTS, `X-Content-Type-Options`, anti-framing, Referrer-Policy, CSP, CORS limité à `https://collector.localhost`, rate limiting et limite de taille des requêtes. Les services Clients et Catalogue vérifient chacun le JWT Keycloak et leurs rôles : ACHETEUR pour le profil, VENDEUR pour la gestion des articles. Le contrôle de propriété d'un article reste effectué par Catalogue.
+
+Calico limite l'entrée de Clients, Catalogue, frontend et Keycloak aux pods Traefik et aux consommateurs internes explicitement autorisés ; PostgreSQL n'accepte que Clients, Catalogue et Keycloak. Prometheus accède aux endpoints métriques nécessaires. Les politiques actuelles filtrent l'entrée ; l'egress n'est pas encore restreint.
+
+Le ServiceMonitor partagé couvre Clients et Catalogue ; Traefik possède son propre ServiceMonitor activé après l'installation du CRD Prometheus Operator.
+
+## Contrôles rapides
+
+```bash
+curl -I http://collector.localhost
+curl -I https://collector.localhost
+curl -i https://collector.localhost/api/clients/me
+curl -i https://collector.localhost/api/catalogue/categories
+curl -i https://collector.localhost/api/publicite/partenaires/collector-demo/annonces
+kubectl -n collector get ingress,networkpolicy,certificate
+kubectl -n traefik get pods,svc
+kubectl -n cert-manager get pods,clusterissuer,certificate
+bash scripts/smoke-test-k8s.sh
+```
+
+Le premier `curl` doit rediriger vers HTTPS. L'appel Clients protégé sans jeton doit renvoyer `401`; le Catalogue public doit renvoyer `200`. Les tests d'intégration Java couvrent aussi les refus `403` en cas de rôle insuffisant. La CI valide les manifests et les règles statiques, mais ne crée pas de cluster Minikube : le script smoke Kubernetes doit être lancé sur un vrai cluster local pour constituer la preuve du comportement TLS/réseau en runtime.

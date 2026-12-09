@@ -43,6 +43,10 @@ export class ProfilStore {
     return this.api.modifierInterets(interets).pipe(tap((p) => this.profil.set(p)));
   }
 
+  modifierConsentementPublicite(autorise: boolean): Observable<Profil> {
+    return this.api.modifierConsentementPublicite(autorise).pipe(tap((p) => this.profil.set(p)));
+  }
+
   vider(): void {
     this.profil.set(null);
   }

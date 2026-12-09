@@ -1,53 +1,41 @@
-# Images Docker : construction, scan de sécurité, test de bout en bout de toute l'application,
-# puis publication sur le registre GitHub (ghcr.io) après chaque fusion sur main.
+# Images Docker : construction, scan de sécurité, E2E puis publication conditionnelle.
+# N'est lancé par pipeline.yml qu'une fois tests, contrôles et Quality Gate réussis.
 name: Images
 
 on:
-  push:
-    branches: [main, dev]
-    paths: &chemins
-      - "services/**"
-      - "gateway/**"
-      - "frontend/**"
-      - "docker/**"
-      - "keycloak/**"
-      - "database/**"
-      - "scripts/smoke-test.sh"
-      - ".github/workflows/images.yml"
-  pull_request:
-    branches: [main, dev]
-    paths: *chemins
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   images:
     name: Build, scan, bout en bout, publication
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     permissions:
       contents: read
-      packages: write # publier les images sur ghcr.io (uniquement sur main)
+      packages: write
 
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v7
 
-      # Mots de passe aléatoires, propres à cette exécution et jamais affichés
+      # Secrets de test uniquement, aléatoires et jamais affichés.
       - name: Générer docker/.env
         run: |
           gen() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24; }
+          gen_secret() { openssl rand -hex 32; }
           sed -e "s/change-me-postgres/$(gen)/" -e "s/change-me-keycloak-db/$(gen)/" \
-              -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-keycloak-admin/$(gen)/" \
+              -e "s/change-me-clients-db/$(gen)/" -e "s/change-me-catalogue-db/$(gen)/" \
+              -e "s/change-me-chat-db/$(gen)/" \
+              -e "s/change-me-keycloak-admin/$(gen)/" \
+              -e "s/change-me-publicite-token-secret-32-chars-minimum/$(gen_secret)/" \
+              -e "s/change-me-publicite-partner-api-key-32-chars/$(gen_secret)/" \
+              -e "s/change-me-chat-internal-token-32-chars-minimum/$(gen_secret)/" \
               docker/.env.example > docker/.env
 
-      # --pull : toujours partir de la dernière version des images de base
       - name: Construire les images
         working-directory: docker
         run: docker compose build --pull
@@ -59,11 +47,35 @@ jobs:
           key: trivy-db-${{ github.run_id }}
           restore-keys: trivy-db-
 
-      - name: Scanner les images (failles graves ou critiques avec correctif)
+      - name: Préparer les métadonnées des scans d'images
+        run: |
+          mkdir -p reports/security
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "date_utc=$(date -u +%FT%TZ)"
+            echo "trivy=0.77.0"
+            echo "images=clients,catalogue,chat,gateway,frontend"
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+          } > reports/security/image-scan-metadata.txt
+
+      - name: Produire les rapports SARIF complets des images
+        run: |
+          for image in clients catalogue chat gateway frontend; do
+            echo "::group::Rapport Trivy collector/${image}:dev"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$GITHUB_WORKSPACE:/repo" \
+              -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              aquasec/trivy:0.77.0 image --quiet --scanners vuln \
+              --format sarif --output "/repo/reports/security/trivy-image-${image}.sarif" \
+              "collector/${image}:dev"
+            echo "::endgroup::"
+          done
+
+      - name: Bloquer les images avec vulnérabilités HIGH ou CRITICAL corrigibles
         run: |
           echec=0
-          for image in clients gateway frontend; do
-            echo "::group::Scan de collector/${image}:dev"
+          for image in clients catalogue chat gateway frontend; do
+            echo "::group::Scan bloquant collector/${image}:dev"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$HOME/.cache/trivy:/root/.cache/trivy" \
               aquasec/trivy:0.77.0 image --quiet --scanners vuln \
@@ -72,6 +84,15 @@ jobs:
             echo "::endgroup::"
           done
           exit "$echec"
+
+      - name: Archiver les rapports Trivy des images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: preuve-trivy-images-${{ github.run_id }}
+          path: reports/security/
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Démarrer toute l'application
         working-directory: docker
@@ -88,15 +109,16 @@ jobs:
           docker compose logs --tail 80
 
       - name: Publier les images sur ghcr.io
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTEUR: ${{ github.actor }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTEUR" --password-stdin
-          proprietaire="${GITHUB_REPOSITORY_OWNER,,}"   # ghcr exige des minuscules
-          version="${GITHUB_SHA::7}"                    # tag = début du numéro de commit
-          for image in clients gateway frontend; do
+          proprietaire="${GITHUB_REPOSITORY_OWNER,,}"
+          version="${COMMIT::7}"
+          for image in clients catalogue chat gateway frontend; do
             for tag in "$version" latest; do
               cible="ghcr.io/${proprietaire}/collector-${image}:${tag}"
               docker tag "collector/${image}:dev" "$cible"

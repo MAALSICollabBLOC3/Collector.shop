@@ -1,0 +1,81 @@
+# =============================================================================
+#  Frontend Angular (nginx, non root)
+# =============================================================================
+#  Les variables ci-dessous sont les adresses vues par le NAVIGATEUR. L'image
+#  les injecte au démarrage dans /config.json et dans la CSP de nginx.
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/name: frontend
+spec:
+  selector:
+    app.kubernetes.io/name: frontend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/name: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: frontend
+    spec:
+      containers:
+        - name: frontend
+          # Tag fixé dans kustomization.yaml (images:)
+          image: ghcr.io/maalsicollabbloc3/collector-frontend
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: API_URL
+              value: https://collector.localhost/api
+            - name: API_ORIGIN
+              value: https://collector.localhost
+            - name: OIDC_AUTHORITY
+              value: https://auth.collector.localhost/realms/collector
+            - name: AUTH_ORIGIN
+              value: https://auth.collector.localhost
+            - name: OIDC_CLIENT_ID
+              value: collector-frontend
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          # conf.d vide au démarrage : le script 10-listen-on-ipv6-by-default.sh
+          # de l'image nginx ne trouve pas default.conf et s'arrête aussitôt.
+          # Sinon il lance `apk manifest nginx`, qui tente de joindre les dépôts
+          # Alpine : la NetworkPolicy collector-default-deny-egress bloque cette
+          # sortie, la commande ne rend jamais la main et le liveness probe tue
+          # le pod en boucle. Les templates de l'image (default.conf, config.json)
+          # sont ensuite générés dans ce dossier.
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+      volumes:
+        - name: nginx-conf
+          emptyDir:
+            sizeLimit: 1Mi

@@ -1,0 +1,112 @@
+# =============================================================================
+#  PostgreSQL : une instance, une base par composant (keycloak, clients, catalogue, chat)
+# =============================================================================
+#  StatefulSet + volume persistant : les données survivent au redémarrage du pod.
+#  Au PREMIER démarrage (volume vide), l'image exécute database/init/*.sh, monté
+#  depuis le ConfigMap "postgres-init" (créé par le Makefile à partir du dépôt).
+#  Mots de passe : Secret "collector-secrets" (créé par le Makefile depuis docker/.env).
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # Secrets explicitement sélectionnés : ne pas injecter les clés partenaires/Chat dans PostgreSQL.
+          env:
+            - name: POSTGRES_DB
+              value: postgres
+            # Sous-dossier : évite le conflit avec un éventuel lost+found du volume
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: POSTGRES_PASSWORD
+            - name: KEYCLOAK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: KEYCLOAK_DB_PASSWORD
+            - name: CLIENTS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CLIENTS_DB_PASSWORD
+            - name: CATALOGUE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CATALOGUE_DB_PASSWORD
+            - name: CHAT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: collector-secrets
+                  key: CHAT_DB_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\""]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 2Gi

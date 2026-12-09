@@ -1,16 +1,19 @@
-# Profil "docker" : le service tourne dans docker-compose.
-# Seules les adresses changent : les conteneurs se joignent par leur nom.
-# Les secrets arrivent par variables d'environnement (l'import optionnel de
-# docker/.env du profil local ne trouve aucun fichier dans le conteneur).
+# Profil "docker" : seules les adresses changent (noms des conteneurs).
+# Le secret de signature est partagé avec le service catalogue mais n'est jamais
+# exposé au navigateur ni renvoyé au partenaire.
 spring:
   datasource:
     url: jdbc:postgresql://postgres:5432/clients
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
 
   security:
     oauth2:
       resourceserver:
         jwt:
-          # L'issuer reste l'adresse publique (celle écrite dans le token)...
           issuer-uri: http://localhost:8180/realms/collector
-          # ...mais les clés sont récupérées par le réseau interne Docker.
           jwk-set-uri: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+
+publicite:
+  token-secret: ${PUBLICITE_TOKEN_SECRET:}

@@ -1,36 +1,55 @@
-# Stratégie de tests
+# Stratégie et exécution des tests
 
-> **Statut : stratégie cible.** Les emplacements de tests sont présents, mais les fichiers de test et les manifestes de build associés sont actuellement vides.
+## Tests applicatifs
 
-## Niveaux de test et emplacements
+| Composant | Commande | Contrôles utiles |
+|---|---|---|
+| Clients | `cd services/clients && ./mvnw -B verify` | JWT absent = 401, rôle ACHETEUR absent = 403, profil et données personnelles |
+| Catalogue | `cd services/catalogue && ./mvnw -B verify` | lecture publique, vendeur obligatoire, rôle insuffisant = 403, contrôle de propriété |
+| Gateway (mode Docker Compose) | `cd gateway && ./mvnw -B verify` | JWT, CORS, routage et refus des chemins inconnus |
+| Frontend | `cd frontend && npm ci && npx ng test --watch=false` | tests unitaires Angular |
+| E2E Docker Compose | `./scripts/smoke-test.sh` | Keycloak, Gateway, Clients, Catalogue, PostgreSQL, CORS et parcours fonctionnels |
 
-| Niveau | Emplacement prévu | Outils/objectif |
-| --- | --- | --- |
-| Tests unitaires et web Angular | `frontend/src/**/*.spec.ts` | Tests Angular (`ng test`) |
-| Tests backend unitaires, web, repository et intégration | `gateway/src/test/`, `services/*/src/test/` | JUnit, Mockito, Spring Test et Testcontainers selon le type de test |
-| Tests de contrat | `services/*/src/test/java/.../contract/`, `tests/contract/pacts/` | Vérification des contrats Pact |
-| Tests E2E | `tests/e2e/` | Playwright sur l’environnement Docker, avec fixture Keycloak |
-| Tests fonctionnels | `tests/functional/features/` | Scénarios Gherkin/Cucumber prévus |
-| Tests de performance | `tests/performance/` | Scripts k6 |
-| Tests smoke Kubernetes | `tests/smoke/smoke-test.sh` | Vérifications de santé, jeton et API via l’Ingress |
+Les tests d'intégration Java utilisent PostgreSQL Testcontainers. Les JWT simulés par Spring Security test permettent d'exercer les autorisations HTTP ; ils ne remplacent pas un test de signature réelle avec Keycloak dans le cluster.
 
-Chaque service gère ses migrations Flyway sous `services/<service>/src/main/resources/db/migration/`. Les tests repository et intégration devraient utiliser PostgreSQL via Testcontainers, selon le découpage décrit dans le PDF.
+## Tests statiques Kubernetes
 
-## Exécution prévue
+```bash
+bash scripts/test-k8s-security.sh
+bash -n scripts/smoke-test-k8s.sh
+kubectl kustomize k8s/securite
+kubectl kustomize k8s/app
+```
 
-Le script `scripts/run-all-tests.sh` est prévu pour lancer `mvn verify` sur les POM présents puis les tests Angular. Le script `scripts/run-e2e.sh` est prévu pour lancer l’environnement Docker et les tests Playwright. Après déploiement Minikube, `scripts/smoke-test-k8s.sh` appellera le test smoke. Les tests de performance sont optionnels et se trouvent sous `tests/performance/`.
+Le test statique vérifie notamment :
+- l'absence du chart/deployment Kubernetes Spring Cloud Gateway ;
+- les chemins Traefik directs vers Clients et Catalogue ;
+- la suppression de `/api` avant l'arrivée au contrôleur métier ;
+- les middlewares CORS, sécurité, rate limit et buffering ;
+- les NetworkPolicies d'entrée ;
+- l'absence de routes publiques vers `/admin`, `/actuator` et le dashboard ;
+- le durcissement non-root et read-only des workloads Clients/Catalogue.
 
-## État actuel et limites
+## Tests de sécurité CI
 
-`scripts/run-all-tests.sh`, `scripts/run-e2e.sh` et `scripts/smoke-test-k8s.sh` sont vides. Les POM Maven, les fichiers npm, les sources de tests backend, Angular et E2E sont également vides. Aucun niveau de test n'est donc exécutable de bout en bout.
+Le pipeline GitHub Actions exécute :
+- Gitleaks sur tout l'historique Git ;
+- Trivy sur les dépendances et images ;
+- CodeQL (Java/Kotlin et JavaScript/TypeScript) ;
+- SonarQube Cloud et son Quality Gate ;
+- lint/rendu Helm cert-manager et Traefik, rendu Kustomize et tests statiques Kubernetes ;
+- tests applicatifs, build des images et smoke test Docker Compose.
 
-## Ordre de validation
+Les rapports de scan et les métadonnées (SHA, date UTC, versions des scanners) sont conservés comme artefacts GitHub Actions pendant 90 jours et/ou publiés dans l'onglet Security selon le format du scanner.
 
-1. Tests unitaires et d’intégration backend et front.
-2. Analyse SonarCloud et quality gate.
-3. Construction des images.
-4. Tests E2E sur Docker Compose.
-5. Déploiement Minikube et tests smoke.
-6. Tests k6 facultatifs, avec observation des résultats dans Grafana.
+## Vérification en environnement Minikube
 
-Voir aussi [CI/CD](./cicd.md) et [Déploiement](./deploiement.md).
+Après `make -C k8s/app deploy`, `minikube tunnel` et l'export de la CA publique (`make -C k8s/securite export-ca`), lancer :
+
+```bash
+bash scripts/smoke-test-k8s.sh
+```
+
+Le script vérifie les redirections HTTPS, les en-têtes de sécurité, le CORS, les API publiques et protégées, l'API partenaire publicitaire (route active, clé obligatoire), les JWT absents/falsifiés et les routes d'administration non publiées. Pour exécuter aussi les scénarios authentifiés et les contrôles de rôles sur un vrai Keycloak, fournir les variables d'environnement décrites dans le script.
+
+**Limite :** la CI ne démarre pas de cluster Minikube ; elle valide le code, les rendus et les règles statiques. Le smoke test Kubernetes doit être exécuté sur le cluster local pour constituer la preuve du comportement TLS/réseau en runtime.

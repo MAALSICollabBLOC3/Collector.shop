@@ -3,7 +3,6 @@
   "displayName": "Collector.shop",
   "enabled": true,
   "sslRequired": "external",
-
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
   "loginWithEmailAllowed": true,
@@ -11,35 +10,56 @@
   "resetPasswordAllowed": true,
   "rememberMe": true,
   "verifyEmail": false,
-
   "bruteForceProtected": true,
   "failureFactor": 5,
   "passwordPolicy": "length(12) and notUsername and notEmail",
-
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
-
   "internationalizationEnabled": true,
-  "supportedLocales": ["fr", "en"],
+  "supportedLocales": [
+    "fr",
+    "en"
+  ],
   "defaultLocale": "fr",
-
   "roles": {
     "realm": [
-      { "name": "ACHETEUR", "description": "Client inscrit pouvant acheter (attribué à l'inscription)" },
-      { "name": "VENDEUR", "description": "Vendeur particulier pouvant publier des articles" },
-      { "name": "ADMIN", "description": "Administrateur du back-office et modérateur" },
-      { "name": "offline_access", "description": "${role_offline-access}" },
-      { "name": "uma_authorization", "description": "${role_uma_authorization}" },
+      {
+        "name": "ACHETEUR",
+        "description": "Client inscrit pouvant acheter (attribué à l'inscription)"
+      },
+      {
+        "name": "VENDEUR",
+        "description": "Vendeur particulier pouvant publier des articles"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Administrateur du back-office et modérateur"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}"
+      },
       {
         "name": "default-roles-collector",
         "description": "Rôles attribués automatiquement à tout nouvel inscrit",
         "composite": true,
-        "composites": { "realm": ["offline_access", "uma_authorization", "ACHETEUR"] }
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "ACHETEUR"
+          ]
+        }
       }
     ]
   },
-  "defaultRole": { "name": "default-roles-collector" },
-
+  "defaultRole": {
+    "name": "default-roles-collector"
+  },
   "clients": [
     {
       "clientId": "collector-frontend",
@@ -52,11 +72,17 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "rootUrl": "http://localhost:4200",
-      "redirectUris": ["http://localhost:4200/*"],
-      "webOrigins": ["http://localhost:4200"],
+      "redirectUris": [
+        "http://localhost:4200/*",
+        "https://collector.localhost/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200",
+        "https://collector.localhost"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:4200/*"
+        "post.logout.redirect.uris": "http://localhost:4200/*##https://collector.localhost/*"
       }
     },
     {
@@ -71,7 +97,6 @@
       "serviceAccountsEnabled": false
     }
   ],
-
   "users": [
     {
       "username": "acheteur@collector.test",
@@ -80,8 +105,16 @@
       "lastName": "Acheteuse",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "Acheteur#2026", "temporary": false }],
-      "realmRoles": ["default-roles-collector"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Acheteur#2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-collector"
+      ]
     },
     {
       "username": "vendeur@collector.test",
@@ -90,8 +123,17 @@
       "lastName": "Vendeur",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "Vendeur#2026!", "temporary": false }],
-      "realmRoles": ["default-roles-collector", "VENDEUR"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Vendeur#2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-collector",
+        "VENDEUR"
+      ]
     },
     {
       "username": "admin@collector.test",
@@ -100,8 +142,17 @@
       "lastName": "Admin",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "Admin#Collector2026", "temporary": false }],
-      "realmRoles": ["default-roles-collector", "ADMIN"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin#Collector2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-collector",
+        "ADMIN"
+      ]
     }
   ]
 }

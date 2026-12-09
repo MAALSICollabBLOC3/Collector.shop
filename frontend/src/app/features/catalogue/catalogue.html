@@ -1,0 +1,54 @@
+<h1>Catalogue</h1>
+
+<div class="filtres champ">
+  <label for="categorie">Catégorie</label>
+  <select id="categorie" (change)="choisirCategorie($any($event.target).value)">
+    <option value="">Toutes les catégories</option>
+    @for (c of categories(); track c.code) {
+      <option [value]="c.code" [selected]="c.code === categorie()">{{ c.libelle }}</option>
+    }
+  </select>
+</div>
+
+@if (erreur(); as message) {
+  <div class="alerte erreur" role="alert">
+    {{ message }}
+    <button type="button" class="bouton secondaire" (click)="charger()">Réessayer</button>
+  </div>
+}
+
+<div aria-live="polite">
+  @if (chargement()) {
+    <p role="status">Chargement des articles…</p>
+  } @else if (!erreur() && articles().length === 0) {
+    <p class="carte">Aucun article en vente dans cette catégorie pour le moment.</p>
+  }
+</div>
+
+<ul class="grille-articles">
+  @for (article of articles(); track article.id) {
+    <li class="carte article">
+      <h2>{{ article.titre }}</h2>
+      <p class="prix">{{ formaterPrix(article.prixCentimes) }}</p>
+      <p class="meta">{{ article.categorieLibelle }} · {{ libelleEtat(article.etat) }}</p>
+      @if (article.vendeurPseudo) {
+        <p class="meta vendeur">Vendu par <strong>{{ article.vendeurPseudo }}</strong></p>
+      }
+      <p class="description">{{ article.description }}</p>
+      <a class="bouton secondaire contacter" [routerLink]="['/chat']" [queryParams]="{ article: article.id }">Contacter le vendeur</a>
+    </li>
+  }
+</ul>
+
+@if (totalPages() > 1) {
+  <nav class="pagination" aria-label="Pages du catalogue">
+    <button type="button" class="bouton secondaire" [disabled]="page() === 0" (click)="allerALaPage(page() - 1)">
+      Page précédente
+    </button>
+    <span>Page {{ page() + 1 }} sur {{ totalPages() }}</span>
+    <button type="button" class="bouton secondaire" [disabled]="page() + 1 >= totalPages()"
+            (click)="allerALaPage(page() + 1)">
+      Page suivante
+    </button>
+  </nav>
+}

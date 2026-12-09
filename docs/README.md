@@ -1,38 +1,33 @@
-# Documentation et correspondance avec l’arborescence
+# Documentation Collector.shop
 
-Ce dossier organise la documentation de l’architecture présentée dans [`../arborescence-projet-microservices.pdf`](../arborescence-projet-microservices.pdf). Les chemins de code et de configuration indiqués ci-dessous sont les fichiers correspondants dans le dépôt.
+Ce dossier présente l'architecture réellement configurée, les procédures de développement, de test et de déploiement, ainsi que les décisions d'architecture.
 
-## Correspondance des parties du PDF
+## Documentation par thème
 
-| Partie du PDF | Documentation correspondante | Fichiers du projet |
-| --- | --- | --- |
-| Architecture de l’application (p. 1) | [architecture.md](./architecture.md) | `frontend/`, `gateway/`, `services/`, `keycloak/`, `database/`, `k8s/`, `docker/` |
-| Cycle de développement et vue d’ensemble (p. 2) | [cicd.md](./cicd.md), [tests.md](./tests.md), [deploiement.md](./deploiement.md) | `.github/workflows/ci-cd.yml`, `scripts/`, `docker/`, `k8s/`, `tests/` |
-| Documentation du projet (p. 3) | ce fichier et les pages ci-dessous | `docs/`, `docs/images/`, `docs/decisions/` |
-| Front-end Angular (p. 3–4) | [architecture.md](./architecture.md), [authentification.md](./authentification.md), [tests.md](./tests.md) | `frontend/src/`, `frontend/Dockerfile`, `frontend/package.json` |
-| Gateway (p. 4) | [architecture.md](./architecture.md), [authentification.md](./authentification.md), [tests.md](./tests.md) | `gateway/src/`, `gateway/Dockerfile`, `gateway/pom.xml` |
-| Microservices produits, commandes et paiements (p. 4–6) | [architecture.md](./architecture.md), [authentification.md](./authentification.md), [tests.md](./tests.md), [ADR 002](./decisions/002-database-per-service.md) | `services/produits/`, `services/commandes/`, `services/paiements/` |
-| Keycloak et bases de données (p. 6) | [authentification.md](./authentification.md), [architecture.md](./architecture.md), [ADR 001](./decisions/001-keycloak.md), [ADR 002](./decisions/002-database-per-service.md) | `keycloak/`, `database/init/`, `k8s/keycloak/`, `k8s/database/` |
-| Docker Compose et Minikube (p. 6–7) | [deploiement.md](./deploiement.md), [ADR 003](./decisions/003-minikube.md) | `docker/`, `k8s/`, `scripts/` |
-| Monitoring (p. 1 et 7) | [monitoring.md](./monitoring.md) | `k8s/monitoring/`, `docker/docker-compose.monitoring.yml`, `scripts/deploy-monitoring.sh` |
-| Tests unitaires, intégration, E2E, smoke et performance (p. 2, 5, 7–8) | [tests.md](./tests.md) | `frontend/src/**/*.spec.ts`, `gateway/src/test/`, `services/*/src/test/`, `tests/` |
-| Automatisation (p. 7–8) | [cicd.md](./cicd.md), [deploiement.md](./deploiement.md), [tests.md](./tests.md) | `.github/workflows/ci-cd.yml`, `scripts/` |
-| Repères et ordre d’exécution (p. 8) | [architecture.md](./architecture.md), [deploiement.md](./deploiement.md), [tests.md](./tests.md), [cicd.md](./cicd.md) | `scripts/run-all-tests.sh`, `scripts/sonar-analyse.sh`, `scripts/build-images.sh`, `scripts/run-e2e.sh`, `scripts/deploy-app.sh`, `scripts/smoke-test-k8s.sh` |
+| Thème | Document | Contenu |
+|---|---|---|
+| Architecture | [architecture.md](./architecture.md) | Composants, chemins applicatifs et différences Compose / Kubernetes |
+| Authentification | [authentification.md](./authentification.md) | Keycloak OIDC, JWT, rôles ACHETEUR / VENDEUR et tests 401/403 |
+| Déploiement | [deploiement.md](./deploiement.md) | Docker, Minikube, cert-manager, Traefik et TLS |
+| Monitoring | [monitoring.md](./monitoring.md) | Prometheus, Grafana, Loki, Alloy et ServiceMonitors |
+| Tests | [tests.md](./tests.md) | Tests applicatifs, E2E, tests statiques et smoke Kubernetes |
+| CI/CD | [cicd.md](./cicd.md) | Pipeline GitHub Actions et contrôles DevSecOps |
+| Sécurité | [securite/](./securite/) | Politique, risques, incidents, preuves et schéma de soutenance |
 
-## État des fichiers
+## Documents de sécurité
 
-Le PDF décrit une structure cible, pas la preuve que chaque composant est déjà exécutable. Aucun composant technique n'est actuellement implémenté : les fichiers applicatifs, les POM Maven, les fichiers npm, les manifestes Kubernetes, les fichiers Docker Compose, les scripts et les fichiers de test sont des emplacements vides.
+- [Politique de sécurité](./securite/politique-securite.md)
+- [Registre des risques](./securite/registre-risques.md)
+- [Gestion des incidents](./securite/gestion-incidents.md)
+- [Preuves des contrôles](./securite/preuves-controles.md)
+- [Schéma DevSecOps pour la soutenance](./securite/schema-devsecops.md)
 
-Le workflow `.github/workflows/ci-cd.yml` n'est pas encore présent dans le dépôt. Les scripts [run-all-tests.sh](../scripts/run-all-tests.sh), [sonar-analyse.sh](../scripts/sonar-analyse.sh) et [build-images.sh](../scripts/build-images.sh) sont également vides et ne peuvent donc pas exécuter les traitements annoncés.
+## Décisions d'architecture
 
-Les pages distinguent clairement l’architecture cible des éléments effectivement configurés. Les ADR décrivent les décisions proposées dans le PDF et sont marquées comme proposées. SonarCloud est l'outil d'analyse retenu ; aucune instance locale SonarQube n'est prévue pour ce projet.
+Les décisions structurantes sont consignées dans [docs/decisions](./decisions/) :
+- [ADR 001 — Keycloak](./decisions/001-keycloak.md)
+- [ADR 002 — Une base logique par service](./decisions/002-database-per-service.md)
+- [ADR 003 — Minikube](./decisions/003-minikube.md)
+- [ADR 004 — Traefik comme API gateway Kubernetes](./decisions/004-traefik-api-gateway.md)
 
-## Pages de documentation
-
-- [Architecture](./architecture.md)
-- [Authentification](./authentification.md)
-- [Déploiement](./deploiement.md)
-- [Monitoring](./monitoring.md)
-- [Tests](./tests.md)
-- [CI/CD](./cicd.md)
-- [Décisions d’architecture (ADR)](./decisions/)
+La documentation distingue ce qui est validé par les tests CI de ce qui nécessite une validation manuelle sur un cluster Minikube réel. La présence d'un manifeste ou d'une procédure n'est pas considérée comme preuve d'un déploiement réussi.

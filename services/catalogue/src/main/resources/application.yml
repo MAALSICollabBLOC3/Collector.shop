@@ -1,0 +1,77 @@
+# Configuration commune + profil local (service lancé avec ./mvnw spring-boot:run)
+server:
+  port: 8082
+
+spring:
+  application:
+    name: catalogue
+  config:
+    # En local, on réutilise les mots de passe de docker/.env (jamais commité).
+    import: optional:file:../../docker/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/catalogue
+    username: catalogue
+    password: ${CATALOGUE_DB_PASSWORD}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate        # le schéma appartient à Flyway, Hibernate ne fait que vérifier
+
+  flyway:
+    locations: classpath:db/migration
+
+  # Kafka : le catalogue lit les pseudos publiés par le service clients
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: catalogue
+      # Premier démarrage : on relit tout le topic (compacté) pour connaître tous les pseudos
+      auto-offset-reset: earliest
+
+  mvc:
+    problemdetails:
+      enabled: true             # erreurs au format standard RFC 9457
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # issuer attendu dans le JWT (adresse publique de Keycloak)
+          issuer-uri: http://localhost:8180/realms/collector
+          # où récupérer les clés publiques pour vérifier la signature
+          jwk-set-uri: http://localhost:8180/realms/collector/protocol/openid-connect/certs
+
+publicite:
+  token-secret: ${PUBLICITE_TOKEN_SECRET:}
+  partenaire:
+    id: ${PUBLICITE_PARTNER_ID:collector-demo}
+    api-key: ${PUBLICITE_PARTNER_API_KEY:}
+  frontend-url: ${PUBLICITE_FRONTEND_URL:http://localhost:4200}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # prometheus : métriques lues par Prometheus
+        include: health,prometheus
+  metrics:
+    # Nom du service ajouté à toutes les métriques, pour les distinguer dans Grafana
+    tags:
+      application: ${spring.application.name}
+    # Histogramme des temps de réponse HTTP : percentiles (p95, p99) calculables dans Prometheus
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  endpoint:
+    health:
+      probes:
+        enabled: true           # /actuator/health/liveness et /readiness (Kubernetes)
+
+chat:
+  internal-token: ${CHAT_CATALOGUE_INTERNAL_TOKEN:}
+
+collector:
+  kafka:
+    topic-pseudos: clients.pseudo.v1

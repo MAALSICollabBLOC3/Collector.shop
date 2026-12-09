@@ -1,0 +1,25 @@
+# Profil "docker" : le service tourne dans docker-compose.
+# Les secrets sont injectés depuis docker/.env ou un Secret Kubernetes.
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/catalogue
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/collector
+          jwk-set-uri: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+
+publicite:
+  token-secret: ${PUBLICITE_TOKEN_SECRET:}
+  partenaire:
+    id: ${PUBLICITE_PARTNER_ID:collector-demo}
+    api-key: ${PUBLICITE_PARTNER_API_KEY:}
+  frontend-url: ${PUBLICITE_FRONTEND_URL:http://localhost:4200}
+
+chat:
+  internal-token: ${CHAT_CATALOGUE_INTERNAL_TOKEN:}

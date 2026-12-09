@@ -11,8 +11,16 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     CREATE USER clients WITH PASSWORD '${CLIENTS_DB_PASSWORD}';
     CREATE DATABASE clients OWNER clients;
 
+    CREATE USER catalogue WITH PASSWORD '${CATALOGUE_DB_PASSWORD}';
+    CREATE DATABASE catalogue OWNER catalogue;
+
+    CREATE USER chat WITH PASSWORD '${CHAT_DB_PASSWORD}';
+    CREATE DATABASE chat OWNER chat;
+
     -- Moindre privilège : par défaut PostgreSQL autorise tout utilisateur à se
     -- connecter à toute base. Chaque base n'est accessible qu'à son propriétaire.
     REVOKE CONNECT ON DATABASE keycloak FROM PUBLIC;
     REVOKE CONNECT ON DATABASE clients  FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE catalogue FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE chat FROM PUBLIC;
 EOSQL

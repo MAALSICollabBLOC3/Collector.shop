@@ -9,7 +9,20 @@
         <a routerLink="/" routerLinkActive="actif" [routerLinkActiveOptions]="{ exact: true }"
            ariaCurrentWhenActive="page">Accueil</a>
       </li>
+      <li>
+        <a routerLink="/catalogue" routerLinkActive="actif" ariaCurrentWhenActive="page">Catalogue</a>
+      </li>
       @if (session.connecte()) {
+        @if (estVendeur()) {
+          <li>
+            <a routerLink="/vendre" routerLinkActive="actif" ariaCurrentWhenActive="page">Vendre</a>
+          </li>
+        }
+        <li>
+          <a routerLink="/chat" routerLinkActive="actif" ariaCurrentWhenActive="page">
+            Messages @if (messagesNonLus() > 0) { <span class="messages-non-lus">{{ messagesNonLus() }}</span> }
+          </a>
+        </li>
         <li>
           <a routerLink="/profil" routerLinkActive="actif" ariaCurrentWhenActive="page">Mon profil</a>
         </li>

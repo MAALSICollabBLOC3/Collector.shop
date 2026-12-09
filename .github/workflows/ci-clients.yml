@@ -2,27 +2,13 @@
 name: CI clients
 
 on:
-  # Sur main et dev : après chaque fusion. Branches de travail : via leur pull request (évite les doublons).
-  push:
-    branches: [main, dev]
-    paths:
-      - "services/clients/**"
-      - ".github/workflows/ci-clients.yml"
-  pull_request:
-    branches: [main, dev]
-    paths:
-      - "services/clients/**"
-      - ".github/workflows/ci-clients.yml"
-  workflow_dispatch: # lancement manuel depuis l'onglet Actions (pratique en démo)
+  # Appelé par le chef d'orchestre pipeline.yml (ordre et filtrage par composant gérés là-bas)
+  workflow_call:
+  workflow_dispatch: # lancement manuel seul depuis l'onglet Actions (pratique en démo)
 
 # Moindre privilège : le workflow ne peut que lire le dépôt
 permissions:
   contents: read
-
-# Un nouveau push sur la même branche annule l'exécution précédente devenue inutile
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   tests:

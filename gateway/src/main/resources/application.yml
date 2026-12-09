@@ -6,17 +6,34 @@ server:
 spring:
   application:
     name: gateway
-
   cloud:
     gateway:
       server:
         webflux:
           routes:
-            # /api/clients/me  ->  http://<service clients>/clients/me
             - id: clients
               uri: ${collector.services.clients}
               predicates:
                 - Path=/api/clients/**
+              filters:
+                - StripPrefix=1
+            - id: catalogue
+              uri: ${collector.services.catalogue}
+              predicates:
+                - Path=/api/catalogue/**
+              filters:
+                - StripPrefix=1
+            - id: chat
+              uri: ${collector.services.chat}
+              predicates:
+                - Path=/api/chat/**
+              filters:
+                - StripPrefix=1
+            # API server-to-server partenaire : /api/publicite/... devient /publicite/...
+            - id: publicite-partenaires
+              uri: ${collector.services.catalogue}
+              predicates:
+                - Path=/api/publicite/partenaires/**
               filters:
                 - StripPrefix=1
 
@@ -28,11 +45,10 @@ spring:
           jwk-set-uri: http://localhost:8180/realms/collector/protocol/openid-connect/certs
 
 collector:
-  # Adresses des services métier (surchargées par profil)
   services:
     clients: http://localhost:8081
-  # Origines (sites web) autorisées à appeler l'API depuis un navigateur,
-  # séparées par des virgules
+    catalogue: http://localhost:8082
+    chat: http://localhost:8083
   cors:
     allowed-origins: http://localhost:4200
 
@@ -40,7 +56,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       probes:

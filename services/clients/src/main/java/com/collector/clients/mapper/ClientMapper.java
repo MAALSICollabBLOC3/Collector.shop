@@ -21,6 +21,8 @@ public final class ClientMapper {
                 client.getInterets(),
                 identite.roles(),
                 identite.estVendeur(),
-                client.getDateInscription());
+                client.getDateInscription(),
+                client.isConsentementPublicite(),
+                client.getDateConsentementPublicite());
     }
 }

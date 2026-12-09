@@ -1,0 +1,104 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: collector-api
+  namespace: collector
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.priority: "100"
+    traefik.ingress.kubernetes.io/router.middlewares: collector-security-headers@kubernetescrd,collector-api-cors@kubernetescrd,collector-api-rate-limit@kubernetescrd,collector-api-buffering@kubernetescrd,collector-api-strip-prefix@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [collector.localhost]
+      secretName: collector-tls
+  rules:
+    - host: collector.localhost
+      http:
+        paths:
+          - path: /api/clients
+            pathType: Prefix
+            backend:
+              service:
+                name: clients
+                port:
+                  name: http
+          - path: /api/catalogue
+            pathType: Prefix
+            backend:
+              service:
+                name: catalogue
+                port:
+                  name: http
+          - path: /api/publicite/partenaires
+            pathType: Prefix
+            backend:
+              service:
+                name: catalogue
+                port:
+                  name: http
+          - path: /api/chat
+            pathType: Prefix
+            backend:
+              service:
+                name: chat
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: collector-frontend
+  namespace: collector
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.priority: "1"
+    traefik.ingress.kubernetes.io/router.middlewares: collector-security-headers@kubernetescrd,collector-frontend-csp@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [collector.localhost]
+      secretName: collector-tls
+  rules:
+    - host: collector.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: collector-auth
+  namespace: collector
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: collector-auth-headers@kubernetescrd,collector-api-rate-limit@kubernetescrd,collector-api-buffering@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [auth.collector.localhost]
+      secretName: collector-tls
+  rules:
+    - host: auth.collector.localhost
+      http:
+        paths:
+          - path: /realms
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  name: http
+          - path: /resources
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  name: http

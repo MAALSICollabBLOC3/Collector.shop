@@ -1,0 +1,100 @@
+# =============================================================================
+# Chef d'orchestre de la CI/CD : seul workflow déclenché par les pull requests.
+# Chaque pull request vers dev ou main exécute TOUTE la CI, DANS L'ORDRE :
+#
+#   ① tests (clients, catalogue, gateway, frontend) + sécurité + Sonar ─► ② images
+#      (en parallèle)                                            (build, scan,
+#                                                                 bout en bout,
+#                                                                 publication*)
+#   * publication sur ghcr.io uniquement pour une pull request vers main.
+#
+# Garantie : « Images » (et donc la publication) ne démarre que si TOUS les tests,
+# contrôles de sécurité et la Quality Gate Sonar ont réussi.
+# Les fusions ne relancent rien : la pull request a déjà tout vérifié.
+# =============================================================================
+name: Pipeline
+
+on:
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch: # lancement manuel depuis l'onglet Actions
+
+# Moindre privilège par défaut ; chaque étape n'obtient que les droits dont elle a besoin
+permissions:
+  contents: read
+
+# Un nouveau push sur la même pull request annule l'exécution précédente devenue inutile
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # ① Tests de tous les composants + sécurité + qualité (en parallèle entre eux)
+  # ---------------------------------------------------------------------------
+  ci-clients:
+    name: CI clients
+    uses: ./.github/workflows/ci-clients.yml
+
+  ci-catalogue:
+    name: CI catalogue
+    uses: ./.github/workflows/ci-catalogue.yml
+
+  ci-chat:
+    name: CI chat
+    uses: ./.github/workflows/ci-chat.yml
+
+  ci-gateway:
+    name: CI gateway
+    uses: ./.github/workflows/ci-gateway.yml
+
+  ci-frontend:
+    name: CI frontend
+    uses: ./.github/workflows/ci-frontend.yml
+
+  securite:
+    name: Sécurité
+    uses: ./.github/workflows/securite.yml
+    permissions:
+      contents: read
+      security-events: write # publier les rapports dans l'onglet Security
+
+  # Qualité de tout le dépôt (SonarQube Cloud) : Quality Gate bloquante
+  sonar:
+    name: Qualité (Sonar)
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  helm-kubernetes:
+    name: Helm et manifestes Kubernetes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+      - name: Installer Helm
+        uses: azure/setup-helm@v4
+      - name: Installer kubectl
+        uses: azure/setup-kubectl@v4
+      - name: Linter et rendre les charts
+        run: |
+          helm template cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 --namespace cert-manager --values k8s/securite/values-cert-manager.yaml >/tmp/cert-manager.yaml
+          helm template traefik oci://ghcr.io/traefik/helm/traefik --version 43.1.0 --namespace traefik --values k8s/securite/values-traefik.yaml >/tmp/traefik.yaml
+          kubectl kustomize k8s/securite >/tmp/securite.yaml
+          kubectl kustomize k8s/app >/tmp/application.yaml
+      - name: Vérifier les routes Traefik et le durcissement Kubernetes
+        run: |
+          bash scripts/test-k8s-security.sh
+          bash -n scripts/smoke-test-k8s.sh
+          bash -n scripts/smoke-test-k8s-egress.sh
+
+  # ---------------------------------------------------------------------------
+  # ② Images : seulement si TOUT a réussi à l'étape ①
+  # ---------------------------------------------------------------------------
+  images:
+    name: Images
+    needs: [ci-clients, ci-catalogue, ci-chat, ci-gateway, ci-frontend, securite, sonar, helm-kubernetes]
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write # publication sur ghcr.io (uniquement pour une PR vers main)
