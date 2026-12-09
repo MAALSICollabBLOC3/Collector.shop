@@ -26,6 +26,21 @@ notifications:
 server:
   ingress:
     enabled: false
+  # Certificat de https://localhost:8443 émis par la CA locale du projet (cert-manager,
+  # k8s/securite), déjà approuvée par le poste : plus d'alerte « non sécurisé ».
+  # Secret argocd-server-tls, rechargé à chaud par argocd-server.
+  certificate:
+    enabled: true
+    domain: localhost
+    issuer:
+      group: cert-manager.io
+      kind: ClusterIssuer
+      name: collector-ca
+    privateKey:
+      algorithm: ECDSA
+      size: 256
+      rotationPolicy: Always
+    usages: [digital signature, key encipherment, server auth]
   service:
     type: ClusterIP
   resources:

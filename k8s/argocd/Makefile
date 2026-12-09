@@ -99,7 +99,7 @@ status:
 	kubectl -n $(ARGOCD_NAMESPACE) get applications \
 	  -o custom-columns='APPLICATION:.metadata.name,SYNC:.status.sync.status,SANTE:.status.health.status,REVISION:.status.sync.revision'
 
-## Interface web sur https://localhost:8443 (certificat auto-signé d'Argo CD)
+## Interface web sur https://localhost:8443 (certificat de la CA locale, comme collector.localhost)
 ui:
 	@echo "Argo CD : https://localhost:$(ARGOCD_UI_PORT) (compte admin, mot de passe : make -C k8s/argocd password)"
 	kubectl -n $(ARGOCD_NAMESPACE) port-forward svc/$(ARGOCD_RELEASE)-server $(ARGOCD_UI_PORT):443

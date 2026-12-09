@@ -101,7 +101,7 @@ $PortForwards = @(
     # Console d'administration Keycloak : jamais routée par Traefik, seulement
     # par ce port-forward (port fixé par KC_HOSTNAME_ADMIN dans keycloak.yaml)
     @{ Nom = 'Keycloak admin'; Port = 8180; Ns = 'collector'; Svc = 'keycloak';                                Cible = 8080; Groupe = 'Keycloak' },
-    # Interface Argo CD : jamais publiée par Traefik (HTTPS, certificat auto-signé d'Argo CD)
+    # Interface Argo CD : jamais publiée par Traefik (HTTPS, certificat émis par la CA locale)
     @{ Nom = 'Argo CD';      Port = 8443; Ns = 'argocd';      Svc = 'argocd-server';                           Cible = 443;  Groupe = 'ArgoCD' }
 )
 $GroupesActifs = @('Keycloak')
@@ -635,7 +635,7 @@ if ($argocd) {
     $p = kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' 2>$null
     Write-Host ''
     Write-Host '  GitOps'
-    Write-Host "    Argo CD         https://localhost:$($argocd.Port)   (certificat auto-signé ; non publié par Traefik)"
+    Write-Host "    Argo CD         https://localhost:$($argocd.Port)   (certificat de la CA locale ; non publié par Traefik)"
     if ($p) {
         Write-Host ("    Argo CD login   admin / {0}" -f [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)))
     } else {
