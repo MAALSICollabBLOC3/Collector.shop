@@ -10,7 +10,7 @@
 #  - Port "management" (9000) : /health/* (probes) et /metrics (Prometheus,
 #    k8s/monitoring/servicemonitors.yaml). Jamais exposé par l'Ingress.
 #  - Le realm est importé au premier démarrage depuis le ConfigMap
-#    "keycloak-realm" (créé par le Makefile à partir de keycloak/realm-export.json).
+#    "keycloak-realm" (configMapGenerator de kustomization.yaml, depuis keycloak/realm-export.json).
 # =============================================================================
 apiVersion: v1
 kind: Service

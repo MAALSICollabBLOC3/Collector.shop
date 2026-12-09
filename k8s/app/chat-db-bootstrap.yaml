@@ -3,6 +3,14 @@ kind: Job
 metadata:
   name: chat-db-bootstrap
   namespace: collector
+  # Argo CD : hook rejoué à chaque synchronisation, après PostgreSQL (vague 0),
+  # avant Keycloak et les services (vagues 2 et 3). L'ancien Job est supprimé avant
+  # chaque nouvelle exécution, ce qui applique aussi une rotation de CHAT_DB_PASSWORD.
+  # Hors Argo CD, le Makefile le supprime et le recrée après le démarrage de PostgreSQL.
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
   labels:
     app.kubernetes.io/name: chat-db-bootstrap
     app.kubernetes.io/part-of: collector-shop

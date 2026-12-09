@@ -1,0 +1,37 @@
+# Application Argo CD : services métier de Collector.shop (kustomize k8s/app).
+#
+# Synchronisation MANUELLE pour l'instant (bouton Sync ou make -C k8s/argocd sync) :
+# la synchronisation automatique (prune + selfHeal) sera activée une fois ce
+# déploiement validé par toute l'équipe.
+#
+# Le Secret collector-secrets n'est PAS dans Git : il est créé depuis docker/.env
+# (make -C k8s/app secrets). Argo CD ne le gère pas et ne le supprime jamais.
+#
+# Pas de finalizer resources-finalizer : supprimer cette Application ne supprime
+# ni les workloads ni les volumes PostgreSQL.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: collector
+  namespace: argocd
+spec:
+  project: collector
+  source:
+    repoURL: https://github.com/MAALSICollabBLOC3/Collector.shop.git
+    # Argo CD lit GitHub, pas le poste local : seul ce qui est poussé est déployé.
+    # Pour tester une autre branche : make -C k8s/argocd apps ARGOCD_REVISION=ma-branche
+    targetRevision: main
+    path: k8s/app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: collector
+  syncPolicy:
+    syncOptions:
+      # Suppression des ressources retirées de Git après les autres, en fin de sync.
+      - PruneLast=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

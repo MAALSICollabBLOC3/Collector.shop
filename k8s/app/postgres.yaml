@@ -3,7 +3,7 @@
 # =============================================================================
 #  StatefulSet + volume persistant : les données survivent au redémarrage du pod.
 #  Au PREMIER démarrage (volume vide), l'image exécute database/init/*.sh, monté
-#  depuis le ConfigMap "postgres-init" (créé par le Makefile à partir du dépôt).
+#  depuis le ConfigMap "postgres-init" (configMapGenerator de kustomization.yaml).
 #  Mots de passe : Secret "collector-secrets" (créé par le Makefile depuis docker/.env).
 # =============================================================================
 apiVersion: v1

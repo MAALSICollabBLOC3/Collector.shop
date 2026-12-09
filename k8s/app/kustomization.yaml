@@ -19,6 +19,42 @@ resources:
   - catalogue.yaml
   - chat.yaml
   - frontend.yaml
+  # Hook Argo CD (après PostgreSQL) ; relancé par le Makefile hors Argo CD.
+  - chat-db-bootstrap.yaml
+
+# Fichiers lus hors de k8s/app (Docker Compose les monte aussi) : le rendu exige
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone k8s/app
+# Argo CD utilise la même option (k8s/argocd/values-argocd.yaml).
+# Le suffixe de hash ajouté au nom redémarre PostgreSQL ou Keycloak quand un fichier change.
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - ../../database/init/01-create-databases.sh
+  - name: keycloak-realm
+    files:
+      - ../../keycloak/realm-export.json
+
+# Ordre de déploiement Argo CD (sync waves). Chaque vague attend que la précédente
+# soit saine : 0 PostgreSQL, Kafka et ressources sans dépendance ; 1 Job chat-db-bootstrap
+# (annoté dans son fichier) ; 2 Keycloak ; 3 services métier et frontend.
+# Sans effet sur kubectl apply.
+patches:
+  - target: { kind: Deployment, name: keycloak }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: keycloak
+        annotations:
+          argocd.argoproj.io/sync-wave: "2"
+  - target: { kind: Deployment, name: "clients|catalogue|chat|frontend" }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: services-metier
+        annotations:
+          argocd.argoproj.io/sync-wave: "3"
 
 images:
   - name: ghcr.io/maalsicollabbloc3/collector-clients
