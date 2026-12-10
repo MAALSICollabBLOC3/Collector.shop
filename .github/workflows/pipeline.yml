@@ -81,7 +81,8 @@ jobs:
           helm template cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 --namespace cert-manager --values k8s/securite/values-cert-manager.yaml >/tmp/cert-manager.yaml
           helm template traefik oci://ghcr.io/traefik/helm/traefik --version 43.1.0 --namespace traefik --values k8s/securite/values-traefik.yaml >/tmp/traefik.yaml
           kubectl kustomize k8s/securite >/tmp/securite.yaml
-          kubectl kustomize k8s/app >/tmp/application.yaml
+          kubectl kustomize --load-restrictor LoadRestrictionsNone k8s/app >/tmp/application.yaml
+          helm template argocd oci://ghcr.io/argoproj/argo-helm/argo-cd --version 10.20.6 --namespace argocd --values k8s/argocd/values-argocd.yaml >/tmp/argocd.yaml
       - name: Vérifier les routes Traefik et le durcissement Kubernetes
         run: |
           bash scripts/test-k8s-security.sh

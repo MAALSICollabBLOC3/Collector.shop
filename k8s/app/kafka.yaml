@@ -118,8 +118,13 @@ spec:
             - name: data
               mountPath: /var/lib/kafka/data
   volumeClaimTemplates:
+    # Label écrit en clair : kustomize (labels.includeTemplates) l'ajoute ici selon
+    # sa version (kubectl oui, Argo CD non). Ce champ étant immuable, un écart
+    # bloquerait toute synchronisation du StatefulSet existant.
     - metadata:
         name: data
+        labels:
+          app.kubernetes.io/part-of: collector-shop
       spec:
         accessModes: [ReadWriteOnce]
         resources:

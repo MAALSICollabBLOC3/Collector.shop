@@ -1,0 +1,23 @@
+# Projet Argo CD de Collector.shop : limite ce que ses Applications peuvent déployer.
+# - source : uniquement le dépôt public du projet ;
+# - destination : uniquement le namespace collector du cluster local ;
+# - ressources de niveau cluster : uniquement le Namespace (k8s/app/namespace.yaml).
+# Les Applications securite et monitoring (étape suivante) élargiront ces listes.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: collector
+  namespace: argocd
+spec:
+  description: Application Collector.shop (namespace collector)
+  sourceRepos:
+    - https://github.com/MAALSICollabBLOC3/Collector.shop.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: collector
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
