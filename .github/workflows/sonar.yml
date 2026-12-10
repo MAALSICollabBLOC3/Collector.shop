@@ -53,14 +53,18 @@ jobs:
       # Maven Central refuse parfois les runners GitHub plusieurs minutes de suite
       # (« wget: Failed to fetch »). Essai 1 sur Maven Central, essais 2 et 3 sur le
       # miroir officiel de Maven Central chez Google (mêmes fichiers). Ensuite Maven est
-      # dans ~/.m2/wrapper et sert à toutes les commandes suivantes du job.
+      # dans ~/.m2/wrapper et sert à toutes les commandes suivantes du job (même URL).
       - name: Télécharger Maven (3 essais, miroir de secours)
         working-directory: services/clients
         run: |
           miroir=https://maven-central.storage-download.googleapis.com/maven2
           for essai in 1 2 3; do
             if [ "$essai" -eq 1 ]; then depot=""; else depot="$miroir"; fi
-            MVNW_REPOURL="$depot" ./mvnw -B -q --version && exit 0
+            if MVNW_REPOURL="$depot" ./mvnw -B -q --version; then
+              # Le dossier de Maven dépend de son URL : les étapes suivantes gardent la même.
+              [ -z "$depot" ] || echo "MVNW_REPOURL=$depot" >> "$GITHUB_ENV"
+              exit 0
+            fi
             echo "::warning::Téléchargement de Maven échoué (essai $essai), nouvel essai dans $((essai * 20)) s"
             sleep $((essai * 20))
           done
