@@ -151,9 +151,15 @@ Mot de passe Grafana : `kubectl -n monitoring get secret grafana-admin -o jsonpa
 
 La console admin Keycloak n'est jamais publiée par Traefik (`/admin` répond 404, ce que vérifient les tests). Si sa connexion échoue alors que les identifiants sont bons, relancer `make -C k8s/app keycloak-admin` ; s'il répond « identifiants refusés », le compte admin a été créé avec un ancien mot de passe de `docker/.env` (il n'est défini qu'au premier démarrage du cluster).
 
-## Déploiement GitOps avec Argo CD (en cours de mise en place)
+## Déploiement GitOps avec Argo CD
 
-Argo CD, installé dans le namespace `argocd`, lit ce dépôt sur GitHub et applique `k8s/app` dans le namespace `collector`. Pour l'instant, il s'ajoute au déploiement par `make` sans le remplacer, et la synchronisation est **manuelle**. Elle deviendra automatique une fois validée par l'équipe.
+Argo CD, installé dans le namespace `argocd`, lit ce dépôt sur GitHub et déploie `k8s/app` dans le namespace `collector`. La synchronisation est **automatique** :
+
+- tout commit sur la branche suivie (`main` par défaut) est déployé en 3 minutes au plus, sans aucune commande ;
+- **prune** : une ressource retirée de Git est supprimée du cluster ;
+- **selfHeal** : une modification faite à la main (`kubectl edit`, `kubectl scale`...) est annulée en quelques secondes. Pour un essai temporaire, désactiver d'abord la synchronisation automatique dans l'interface (*App Details* > *Sync Policy*), puis la réactiver.
+
+Avec Argo CD, le script ne lance plus `make -C k8s/app apply` : il crée seulement le Secret, et Argo CD fait le reste. Sans l'option `-AvecArgoCD`, le déploiement par `make` reste disponible.
 
 **Windows** (PowerShell). Les Makefiles exigent bash : ne pas lancer `make` directement depuis PowerShell, passer par le script, qui utilise Git Bash :
 
@@ -168,15 +174,16 @@ Le récapitulatif final affiche l'interface (https://localhost:8443) et le mot d
 **Linux / macOS / WSL / Git Bash.** Le cluster doit déjà avoir le socle de sécurité (cert-manager, Traefik, NetworkPolicies), installé par `make -C k8s/app deploy`. Ensuite :
 
 ```bash
-make -C k8s/argocd deploy     # installe Argo CD, crée le Secret, enregistre l'Application, synchronise
+make -C k8s/argocd deploy     # installe Argo CD, crée le Secret, enregistre l'Application, attend le déploiement
 make -C k8s/argocd ui         # https://localhost:8443 (port-forward, terminal à laisser ouvert)
 make -C k8s/argocd password   # mot de passe initial du compte admin
-make -C k8s/argocd sync       # nouvelle synchronisation après un merge sur main
+make -C k8s/argocd status     # état de synchronisation et révision déployée
+make -C k8s/argocd sync       # force une synchronisation tout de suite (sinon : 3 min au plus)
 ```
 
 Points à connaître :
 
-- **Argo CD déploie ce qui est sur GitHub, pas le poste local.** Il suit `main`. Pour tester une branche, il faut d'abord la pousser, puis lancer `make -C k8s/argocd apps sync ARGOCD_REVISION=ma-branche` (Windows : `-ArgoCDBranche ma-branche`). Relancer ensuite sans branche pour revenir à `main`.
+- **Argo CD déploie ce qui est sur GitHub, pas le poste local.** Il suit `main`. Pour tester une branche, il faut d'abord la pousser, puis lancer `make -C k8s/argocd apps wait ARGOCD_REVISION=ma-branche` (Windows : `-ArgoCDBranche ma-branche`). Relancer ensuite sans branche pour revenir à `main`. Attention : tant qu'Argo CD suit une branche, chaque push sur cette branche est déployé automatiquement.
 - **Le Secret `collector-secrets` n'est pas géré par Argo CD.** Il est créé depuis `docker/.env` (`make -C k8s/app secrets`, appelé par `deploy`), comme avant. Argo CD ne le modifie pas et ne le supprime jamais.
 - **ConfigMaps générées par Kustomize.** `postgres-init` et `keycloak-realm` sont générées à partir de `database/init` et de `keycloak/realm-export.json`, qui restent à leur place car Docker Compose les utilise aussi. Le rendu exige `kubectl kustomize --load-restrictor LoadRestrictionsNone k8s/app`, option déjà configurée dans Argo CD, le Makefile et la CI. Un nouveau script d'initialisation PostgreSQL doit être ajouté à `configMapGenerator` dans `k8s/app/kustomization.yaml`.
 - **Ordre de déploiement** (sync waves) : PostgreSQL et Kafka, puis le Job `chat-db-bootstrap` (hook rejoué à chaque synchronisation), puis Keycloak, puis les services métier et le frontend.
