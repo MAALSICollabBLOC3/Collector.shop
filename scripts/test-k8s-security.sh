@@ -110,6 +110,8 @@ contient k8s/app/Makefile "chat-db-bootstrap.yaml" "Bootstrap PostgreSQL déclen
 contient k8s/app/chat-db-bootstrap.yaml "argocd.argoproj.io/hook: Sync" "Bootstrap PostgreSQL rejoué par Argo CD"
 contient k8s/argocd/values-argocd.yaml "type: ClusterIP" "Interface Argo CD non exposée hors du cluster"
 contient k8s/argocd/project.yaml "https://github.com/MAALSICollabBLOC3/Collector.shop.git" "Projet Argo CD limité au dépôt du projet"
+contient k8s/argocd/apps/collector.yaml "selfHeal: true" "Argo CD annule les modifications faites hors Git"
+contient k8s/argocd/apps/collector.yaml "allowEmpty: false" "Argo CD refuse une synchronisation qui viderait le namespace"
 contient docker/docker-compose.yml "service_completed_successfully" "Compose attend la migration de la base Chat"
 contient scripts/k8s-up.ps1 "CHAT_CATALOGUE_INTERNAL_TOKEN" "Le script Windows génère les secrets Chat"
 contient scripts/smoke-test.sh "Email et téléphone obfusqués bloqués" "Smoke test vérifie le filtrage PII du chat"
