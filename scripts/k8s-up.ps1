@@ -20,7 +20,8 @@
                       middlewares, NetworkPolicies et retrait d'une ancienne release Gateway),
                       puis ajout de la CA locale au magasin de confiance Windows.
       7. Application: make -C k8s/app apply wait keycloak-admin (console admin
-                      Keycloak sur http://localhost:8180).
+                      Keycloak sur http://localhost:8180). Avec -AvecArgoCD :
+                      Secret seulement, puis Argo CD déploie depuis GitHub.
       8. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
                       puis install-headlamp si -AvecHeadlamp.
       9. Accès      : minikube tunnel + port-forwards en arrière-plan (dont
@@ -37,8 +38,10 @@
     minikube local. Compatible avec -SansMonitoring.
 
 .PARAMETER AvecArgoCD
-    Après l'application, installe Argo CD (namespace argocd), enregistre
-    l'Application collector et la synchronise depuis GitHub. Interface sur
+    Déploie l'application en GitOps : installe Argo CD (namespace argocd), qui
+    déploie k8s/app depuis GitHub et le maintient conforme (synchronisation
+    automatique ; toute modification faite à la main avec kubectl est annulée).
+    Le script crée seulement le Secret collector-secrets. Interface sur
     https://localhost:8443 (port-forward). Voir k8s/README.md.
 
 .PARAMETER ArgoCDBranche
@@ -471,7 +474,8 @@ if ($absentes.Count -gt 0) {
         (($absentes | ForEach-Object { "          - $_" }) -join "`n") + "`n" +
         "        Kubernetes ne pourrait pas les télécharger (ImagePullBackOff). Pour corriger :`n" +
         "          1. ouvrir une pull request vers main : la pipeline images.yml construit et publie les images ;`n" +
-        "          2. reporter le tag publié (7 premiers caractères du commit) dans newTag de k8s/app/kustomization.yaml.")
+        "          2. après son merge, ouvrir la PR de bump avec le lien du workflow « Bump images » (onglet Actions),`n" +
+        "             la merger quand sa CI passe, puis git pull (newTag de k8s/app/kustomization.yaml est alors à jour).")
 }
 
 # =============================================================================
@@ -512,9 +516,19 @@ if ($LASTEXITCODE -ne 0 -or -not $caB64) {
     }
 }
 
-Write-Etape '7/9 Application (namespace collector)'
-Invoke-Make 'k8s/app' 'apply wait'
-Write-Ok 'Application déployée'
+if ($AvecArgoCD) {
+    # GitOps : Argo CD déploie k8s/app depuis GitHub et le maintient conforme
+    # (synchronisation automatique, prune, selfHeal). Le script ne fait que créer
+    # le Secret collector-secrets depuis docker/.env, qu'Argo CD ne gère pas.
+    Write-Etape "7/9 Application par Argo CD (namespace argocd) - branche suivie : $ArgoCDBranche"
+    Invoke-Make 'k8s/app' 'secrets'
+    Invoke-Make 'k8s/argocd' "install apps wait ARGOCD_REVISION=$ArgoCDBranche"
+    Write-Ok "Application déployée par Argo CD depuis la branche $ArgoCDBranche"
+} else {
+    Write-Etape '7/9 Application (namespace collector)'
+    Invoke-Make 'k8s/app' 'apply wait'
+    Write-Ok 'Application déployée'
+}
 
 # Console d'administration Keycloak (port-forward localhost:8180) : cible
 # keycloak-admin de k8s/app/Makefile, partagée avec Linux et macOS. Appel
@@ -529,15 +543,6 @@ if ($kcadmCode -eq 0) {
     Write-Alerte ("Console admin Keycloak non configurée : identifiants KEYCLOAK_ADMIN de docker/.env refusés.`n" +
                   "        Le compte admin a été créé avec un ancien mot de passe (il n'est défini qu'au premier`n" +
                   "        démarrage). Relancez avec -Reinitialiser pour repartir d'un cluster neuf (données perdues).")
-}
-
-# Argo CD (option -AvecArgoCD) : il lit GitHub et reprend la main sur les
-# ressources de k8s/app appliquées juste au-dessus. Le Secret collector-secrets,
-# créé depuis docker/.env, reste hors d'Argo CD.
-if ($AvecArgoCD) {
-    Write-Etape "7/9 Argo CD (namespace argocd) - branche suivie : $ArgoCDBranche"
-    Invoke-Make 'k8s/argocd' "install apps sync ARGOCD_REVISION=$ArgoCDBranche"
-    Write-Ok "Argo CD installé, Application collector synchronisée sur $ArgoCDBranche"
 }
 
 # =============================================================================

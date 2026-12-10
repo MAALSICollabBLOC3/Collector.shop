@@ -25,13 +25,28 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      # Le wrapper Maven télécharge Maven en un seul essai : Maven Central refuse parfois
-      # une requête des runners GitHub (429, coupure). Trois essais espacés ; ensuite
-      # Maven est dans ~/.m2/wrapper et sert à toutes les commandes suivantes du job.
-      - name: Télécharger Maven (3 essais)
+      # Distribution Maven du wrapper gardée en cache entre les exécutions : elle n'est
+      # téléchargée qu'au changement de version dans maven-wrapper.properties.
+      - name: Cache de la distribution Maven
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+
+      # Maven Central refuse parfois les runners GitHub plusieurs minutes de suite
+      # (« wget: Failed to fetch »). Essai 1 sur Maven Central, essais 2 et 3 sur le
+      # miroir officiel de Maven Central chez Google (mêmes fichiers). Ensuite Maven est
+      # dans ~/.m2/wrapper et sert à toutes les commandes suivantes du job (même URL).
+      - name: Télécharger Maven (3 essais, miroir de secours)
         run: |
+          miroir=https://maven-central.storage-download.googleapis.com/maven2
           for essai in 1 2 3; do
-            ./mvnw -B -q --version && exit 0
+            if [ "$essai" -eq 1 ]; then depot=""; else depot="$miroir"; fi
+            if MVNW_REPOURL="$depot" ./mvnw -B -q --version; then
+              # Le dossier de Maven dépend de son URL : les étapes suivantes gardent la même.
+              [ -z "$depot" ] || echo "MVNW_REPOURL=$depot" >> "$GITHUB_ENV"
+              exit 0
+            fi
             echo "::warning::Téléchargement de Maven échoué (essai $essai), nouvel essai dans $((essai * 20)) s"
             sleep $((essai * 20))
           done

@@ -6,7 +6,8 @@
 #      (en parallèle)                                            (build, scan,
 #                                                                 bout en bout,
 #                                                                 publication*)
-#   * publication sur ghcr.io uniquement pour une pull request vers main.
+#   * publication sur ghcr.io uniquement pour une pull request vers main. Après son
+#     merge, bump-images.yml prépare la branche qui reporte ce tag dans k8s/app (Argo CD).
 #
 # Garantie : « Images » (et donc la publication) ne démarre que si TOUS les tests,
 # contrôles de sécurité et la Quality Gate Sonar ont réussi.
