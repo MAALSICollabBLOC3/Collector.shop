@@ -1,0 +1,143 @@
+# Mise à jour automatique des images déployées (GitOps).
+#
+# Après le merge d'une pull request vers main, ce workflow reporte le tag des images
+# publiées par cette PR (images.yml : 7 premiers caractères de son dernier commit)
+# dans newTag de k8s/app/kustomization.yaml, sur une branche chore/bump-images-<tag>.
+#
+# Il n'ouvre PAS la pull request : un administrateur l'ouvre avec le lien affiché dans
+# le résumé de l'exécution (onglet Actions). Ouverte par une personne, la PR lance la
+# CI complète, et les administrateurs la mergent quand elle passe, comme toute PR.
+# Au merge, Argo CD déploie les nouvelles images.
+#
+# - Aucune image n'est construite ici : on vérifie seulement qu'elles existent sur ghcr.io.
+# - Seul droit utilisé : contents: write (pousser la branche). Aucun réglage du dépôt
+#   n'est nécessaire, et le bot ne peut ni ouvrir ni approuver de pull request.
+# - Une branche de bump plus ancienne est supprimée quand une plus récente la remplace
+#   (ce qui ferme sa PR si elle avait été ouverte).
+# - Les PR de bump elles-mêmes ne déclenchent pas de nouveau bump (pas de boucle).
+name: Bump images
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Deux merges rapprochés : les bumps passent l'un après l'autre, jamais en parallèle.
+concurrency:
+  group: bump-images
+  cancel-in-progress: false
+
+env:
+  KUSTOMIZATION: k8s/app/kustomization.yaml
+  BRANCHE_PREFIXE: chore/bump-images-
+
+jobs:
+  bump:
+    name: Reporter le tag des images dans k8s/app
+    if: >-
+      github.event.pull_request.merged == true &&
+      !startsWith(github.event.pull_request.head.ref, 'chore/bump-images-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # pousser la branche du bump, supprimer les branches remplacées
+
+    steps:
+      - name: Récupérer main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Déterminer le tag publié par la PR
+        id: tag
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          tag="${COMMIT::7}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Tag des images publiées par la PR #${{ github.event.pull_request.number }} : $tag"
+
+      # Mêmes images que la section images: de kustomization.yaml (préfixe collector-).
+      - name: Vérifier que les images existent sur ghcr.io
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          images=$(grep -oE 'ghcr\.io/maalsicollabbloc3/collector-[a-z]+' "$KUSTOMIZATION" | sort -u)
+          if [ -z "$images" ]; then echo "::error::Aucune image collector-* dans $KUSTOMIZATION"; exit 1; fi
+          absentes=0
+          for image in $images; do
+            # Lecture du manifeste sur le registre public, sans rien télécharger.
+            if docker manifest inspect "$image:$TAG" >/dev/null 2>&1; then
+              echo "OK  $image:$TAG"
+            else
+              echo "::error::$image:$TAG introuvable sur ghcr.io (la publication de images.yml a-t-elle réussi ?)"
+              absentes=1
+            fi
+          done
+          exit "$absentes"
+
+      # sed et non kustomize edit : kustomize réécrit tout le fichier et perd les commentaires.
+      - name: Mettre à jour newTag
+        id: maj
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          sed -i -E '/^\s*- name: ghcr\.io\/maalsicollabbloc3\/collector-[a-z]+\s*$/{n;s/^(\s*newTag:\s*).*/\1'"$TAG"'/}' "$KUSTOMIZATION"
+          attendu=$(grep -cE '^\s*- name: ghcr\.io/maalsicollabbloc3/collector-' "$KUSTOMIZATION")
+          obtenu=$(grep -cE "^\s*newTag: $TAG\s*$" "$KUSTOMIZATION")
+          if [ "$obtenu" -ne "$attendu" ]; then
+            echo "::error::$obtenu newTag mis à jour sur $attendu images : format de $KUSTOMIZATION inattendu"
+            exit 1
+          fi
+          if git diff --quiet -- "$KUSTOMIZATION"; then
+            echo "Images déjà au tag $TAG : rien à faire."
+            echo "change=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff -- "$KUSTOMIZATION"
+            echo "change=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pousser la branche et préparer le lien de la PR
+        if: steps.maj.outputs.change == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PR_SOURCE: ${{ github.event.pull_request.number }}
+          TITRE_SOURCE: ${{ github.event.pull_request.title }}
+        run: |
+          branche="${BRANCHE_PREFIXE}${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branche"
+          git commit -am "chore(deploy): bump images to $TAG"
+          git push --force origin "$branche"
+
+          # Branches de bump plus anciennes : remplacées par celle-ci.
+          git ls-remote --heads origin "refs/heads/${BRANCHE_PREFIXE}*" | awk '{print $2}' | sed 's|^refs/heads/||' |
+          while read -r ancienne; do
+            if [ "$ancienne" != "$branche" ]; then
+              git push origin --delete "$ancienne" && echo "Branche remplacée supprimée : $ancienne"
+            fi
+          done
+
+          # Lien de création de la PR, titre et description pré-remplis (encodés par jq).
+          titre="chore(deploy): bump images to $TAG"
+          corps=$(printf '%s\n' \
+            "Met à jour \`newTag\` des images \`collector-*\` dans \`$KUSTOMIZATION\` : **$TAG**." \
+            "" \
+            "Images publiées par #$PR_SOURCE ($TITRE_SOURCE), présentes sur ghcr.io." \
+            "Au merge, Argo CD déploie ces images automatiquement." \
+            "" \
+            "Branche préparée par le workflow \`bump-images.yml\`.")
+          lien="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branche?quick_pull=1&title=$(jq -rn --arg v "$titre" '$v|@uri')&body=$(jq -rn --arg v "$corps" '$v|@uri')"
+
+          echo "::notice title=PR de bump à ouvrir::$lien"
+          {
+            echo "## Images $TAG prêtes à déployer"
+            echo
+            echo "La branche \`$branche\` met à jour \`newTag\` dans \`$KUSTOMIZATION\`."
+            echo
+            echo "**[Ouvrir la pull request]($lien)** : la CI se lance à l'ouverture ; merger quand elle passe. Argo CD déploie ensuite."
+          } >> "$GITHUB_STEP_SUMMARY"

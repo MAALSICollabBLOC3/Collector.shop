@@ -471,7 +471,8 @@ if ($absentes.Count -gt 0) {
         (($absentes | ForEach-Object { "          - $_" }) -join "`n") + "`n" +
         "        Kubernetes ne pourrait pas les télécharger (ImagePullBackOff). Pour corriger :`n" +
         "          1. ouvrir une pull request vers main : la pipeline images.yml construit et publie les images ;`n" +
-        "          2. reporter le tag publié (7 premiers caractères du commit) dans newTag de k8s/app/kustomization.yaml.")
+        "          2. après son merge, ouvrir la PR de bump avec le lien du workflow « Bump images » (onglet Actions),`n" +
+        "             la merger quand sa CI passe, puis git pull (newTag de k8s/app/kustomization.yaml est alors à jour).")
 }
 
 # =============================================================================

@@ -59,16 +59,20 @@ Les images sont publiées sur `ghcr.io` **uniquement par la pipeline `images.yml
 Avant de déployer, `k8s-up.ps1` vérifie que chacune de ces images existe sur `ghcr.io`, avec `docker manifest inspect`, qui lit le registre sans rien télécharger ni publier. S'il en manque une, le script s'arrête et la liste. Pour corriger :
 
 1. ouvrir une pull request vers `main` : `images.yml` construit et publie les images ;
-2. reporter le tag publié (7 premiers caractères du commit) dans `newTag` de `k8s/app/kustomization.yaml`.
+2. après son merge, ouvrir et merger la PR de bump préparée automatiquement (voir ci-dessous), puis mettre à jour le dépôt local (`git pull`).
 
 Le script ne construit ni ne publie aucune image, et ne contourne pas une image absente.
 
-#### Mettre à jour les images déployées
+#### Mettre à jour les images déployées (automatique)
+
+Plus aucun tag n'est à reporter à la main :
 
 1. La pull request vers `main` passe : `images.yml` publie chaque image avec deux tags, les 7 premiers caractères du **dernier commit de la pull request** (par exemple `6652db5`) et `latest`.
-2. Récupérer ce tag : dans l'onglet *Actions* (étape « Publier les images sur ghcr.io »), dans la page *Packages* du dépôt GitHub, ou avec `git log -1 --format=%h` sur ce commit.
-3. Le reporter dans `newTag` de chaque image de `k8s/app/kustomization.yaml`, puis committer.
-4. Relancer `k8s-up.ps1` (ou `make -C k8s/app apply wait`) : Kubernetes télécharge les nouvelles images.
+2. Au merge de cette PR, le workflow [`bump-images.yml`](../.github/workflows/bump-images.yml) vérifie que les images existent sur `ghcr.io`, reporte leur tag dans `newTag` de `k8s/app/kustomization.yaml` sur une branche `chore/bump-images-<tag>`, et affiche un lien **« Ouvrir la pull request »** dans le résumé de son exécution (onglet *Actions*, workflow « Bump images »). Une branche de bump plus ancienne est supprimée quand une plus récente la remplace.
+3. Un administrateur ouvre la PR avec ce lien (titre et description pré-remplis). La CI se lance comme pour toute PR ; il la merge quand elle passe.
+4. Avec Argo CD, les nouvelles images sont déployées automatiquement ; sans Argo CD, relancer `k8s-up.ps1` (ou `make -C k8s/app apply wait`) après `git pull`.
+
+Le bot n'ouvre ni n'approuve aucune PR : il pousse seulement la branche (droit `contents: write`), sans réglage particulier du dépôt. C'est l'ouverture de la PR par une personne qui déclenche la CI.
 
 On évite `latest` : il ne dit pas quelle version tourne, et le même tag peut désigner une autre image d'un jour à l'autre.
 
