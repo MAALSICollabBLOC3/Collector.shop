@@ -31,6 +31,18 @@ jobs:
           cache: maven # réutilise les dépendances téléchargées aux exécutions précédentes
 
       # Testcontainers lance un PostgreSQL éphémère : Docker est disponible sur ubuntu-latest
+      # Le wrapper Maven télécharge Maven en un seul essai : Maven Central refuse parfois
+      # une requête des runners GitHub (429, coupure). Trois essais espacés ; ensuite
+      # Maven est dans ~/.m2/wrapper et sert à toutes les commandes suivantes du job.
+      - name: Télécharger Maven (3 essais)
+        run: |
+          for essai in 1 2 3; do
+            ./mvnw -B -q --version && exit 0
+            echo "::warning::Téléchargement de Maven échoué (essai $essai), nouvel essai dans $((essai * 20)) s"
+            sleep $((essai * 20))
+          done
+          exit 1
+
       - name: Compiler et lancer les tests
         run: ./mvnw -B verify
 

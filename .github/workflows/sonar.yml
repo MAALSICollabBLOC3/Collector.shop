@@ -42,6 +42,19 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # Le wrapper Maven télécharge Maven en un seul essai : Maven Central refuse parfois
+      # une requête des runners GitHub (429, coupure). Trois essais espacés ; ensuite
+      # Maven est dans ~/.m2/wrapper et sert à toutes les commandes suivantes du job.
+      - name: Télécharger Maven (3 essais)
+        working-directory: services/clients
+        run: |
+          for essai in 1 2 3; do
+            ./mvnw -B -q --version && exit 0
+            echo "::warning::Téléchargement de Maven échoué (essai $essai), nouvel essai dans $((essai * 20)) s"
+            sleep $((essai * 20))
+          done
+          exit 1
+
       # verify : compilation + tests + rapport JaCoCo. Les librairies téléchargées
       # restent dans le cache Maven local, où Sonar les lit (pas de téléchargement en plus :
       # Maven Central limite les rafales de requêtes, erreur 429).

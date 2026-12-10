@@ -21,10 +21,10 @@ WAIT_TIMEOUT ?= 300s
 
 KUBECTL := kubectl -n $(NAMESPACE)
 
-.PHONY: help check-tools minikube namespace secrets config apply wait keycloak-admin deploy status logs urls restart uninstall
+.PHONY: help check-tools minikube namespace secrets apply wait keycloak-admin deploy status logs urls restart uninstall
 
 help:
-	@echo "Cibles disponibles : minikube, namespace, secrets, config, apply, wait, deploy, status, logs, urls, restart, uninstall"
+	@echo "Cibles disponibles : minikube, namespace, secrets, apply, wait, deploy, status, logs, urls, restart, uninstall"
 	@echo "Déploiement complet : make -C k8s/app deploy"
 
 ## Vérifie docker, kubectl, minikube et helm
@@ -59,17 +59,15 @@ secrets: namespace
 	fi
 	$(KUBECTL) create secret generic collector-secrets --from-env-file="$(ENV_FILE)" --dry-run=client -o yaml | kubectl apply -f -
 
-## Crée les ConfigMaps init PostgreSQL et realm Keycloak
-config: namespace
-	$(KUBECTL) create configmap postgres-init --from-file="$(REPO_ROOT)/database/init" --dry-run=client -o yaml | kubectl apply -f -
-	$(KUBECTL) create configmap keycloak-realm --from-file="$(REPO_ROOT)/keycloak/realm-export.json" --dry-run=client -o yaml | kubectl apply -f -
-
-## Applique PostgreSQL, Kafka, Keycloak, Clients, Catalogue, Chat et frontend (routes gérées par Traefik)
-apply: secrets config
-	# Déployer PostgreSQL d'abord : le Job doit tourner après le démarrage du StatefulSet.
-	kubectl apply -k $(APP_DIR)
+## Applique PostgreSQL, Kafka, Keycloak, Clients, Catalogue, Chat et frontend (routes gérées par Traefik).
+## Les ConfigMaps postgres-init et keycloak-realm sont générées par Kustomize (configMapGenerator).
+apply: secrets
+	# LoadRestrictionsNone : les ConfigMaps lisent database/init et keycloak/, hors de k8s/app.
+	# kubectl apply -k n'accepte pas cette option, d'où le rendu puis l'apply.
+	kubectl kustomize --load-restrictor LoadRestrictionsNone $(APP_DIR) | kubectl apply -f -
 	$(KUBECTL) rollout status statefulset/postgres --timeout=$(WAIT_TIMEOUT)
-	# Rejouer le Job permet aussi d'appliquer une rotation de CHAT_DB_PASSWORD.
+	# Le Job, appliqué avec le reste, a pu échouer avant PostgreSQL : on le rejoue une fois
+	# PostgreSQL prêt. Cela applique aussi une rotation de CHAT_DB_PASSWORD.
 	$(KUBECTL) delete job chat-db-bootstrap --ignore-not-found --wait=true
 	kubectl apply -f $(APP_DIR)chat-db-bootstrap.yaml
 	$(KUBECTL) wait --for=condition=complete job/chat-db-bootstrap --timeout=$(WAIT_TIMEOUT)

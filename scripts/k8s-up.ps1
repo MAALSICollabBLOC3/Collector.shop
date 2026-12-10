@@ -36,6 +36,15 @@
     Le jeton de connexion affiché donne les droits cluster-admin : réservé au
     minikube local. Compatible avec -SansMonitoring.
 
+.PARAMETER AvecArgoCD
+    Après l'application, installe Argo CD (namespace argocd), enregistre
+    l'Application collector et la synchronise depuis GitHub. Interface sur
+    https://localhost:8443 (port-forward). Voir k8s/README.md.
+
+.PARAMETER ArgoCDBranche
+    Branche GitHub suivie par Argo CD avec -AvecArgoCD (main par défaut). Pour
+    tester une branche, elle doit d'abord être poussée sur GitHub.
+
 .PARAMETER Arreter
     Arrête le tunnel et les port-forwards lancés par ce script, puis minikube.
     Le cluster et ses données sont conservés (minikube start pour reprendre).
@@ -54,6 +63,8 @@
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecHeadlamp
 .EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecArgoCD -ArgoCDBranche feat/argocd-gitops
+.EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Arreter
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Reinitialiser
@@ -62,6 +73,9 @@
 param(
     [switch]$SansMonitoring,
     [switch]$AvecHeadlamp,
+    [switch]$AvecArgoCD,
+    [ValidatePattern('^[A-Za-z0-9._/-]+$')]
+    [string]$ArgoCDBranche = 'main',
     [switch]$Arreter,
     [switch]$Oui,
     [switch]$Reinitialiser,
@@ -86,11 +100,14 @@ $PortForwards = @(
     @{ Nom = 'Headlamp';     Port = 4466; Ns = 'kube-system'; Svc = 'headlamp';                                Cible = 80;   Groupe = 'Headlamp' },
     # Console d'administration Keycloak : jamais routée par Traefik, seulement
     # par ce port-forward (port fixé par KC_HOSTNAME_ADMIN dans keycloak.yaml)
-    @{ Nom = 'Keycloak admin'; Port = 8180; Ns = 'collector'; Svc = 'keycloak';                                Cible = 8080; Groupe = 'Keycloak' }
+    @{ Nom = 'Keycloak admin'; Port = 8180; Ns = 'collector'; Svc = 'keycloak';                                Cible = 8080; Groupe = 'Keycloak' },
+    # Interface Argo CD : jamais publiée par Traefik (HTTPS, certificat émis par la CA locale)
+    @{ Nom = 'Argo CD';      Port = 8443; Ns = 'argocd';      Svc = 'argocd-server';                           Cible = 443;  Groupe = 'ArgoCD' }
 )
 $GroupesActifs = @('Keycloak')
 if (-not $SansMonitoring) { $GroupesActifs += 'Monitoring' }
 if ($AvecHeadlamp)        { $GroupesActifs += 'Headlamp' }
+if ($AvecArgoCD)          { $GroupesActifs += 'ArgoCD' }
 $PortDashboard = 8001
 
 # -----------------------------------------------------------------------------
@@ -514,6 +531,15 @@ if ($kcadmCode -eq 0) {
                   "        démarrage). Relancez avec -Reinitialiser pour repartir d'un cluster neuf (données perdues).")
 }
 
+# Argo CD (option -AvecArgoCD) : il lit GitHub et reprend la main sur les
+# ressources de k8s/app appliquées juste au-dessus. Le Secret collector-secrets,
+# créé depuis docker/.env, reste hors d'Argo CD.
+if ($AvecArgoCD) {
+    Write-Etape "7/9 Argo CD (namespace argocd) - branche suivie : $ArgoCDBranche"
+    Invoke-Make 'k8s/argocd' "install apps sync ARGOCD_REVISION=$ArgoCDBranche"
+    Write-Ok "Argo CD installé, Application collector synchronisée sur $ArgoCDBranche"
+}
+
 # =============================================================================
 #  6. Monitoring
 # =============================================================================
@@ -603,6 +629,19 @@ if ($headlamp) {
     Write-Host "    Headlamp        http://localhost:$($headlamp.Port)   (menu Map = cartographie)"
     Write-Host "    Jeton Headlamp  $jeton"
     Write-Host '                    (valable 8 h ; nouveau jeton : kubectl -n kube-system create token headlamp)'
+}
+$argocd = $interfaces | Where-Object { $_.Groupe -eq 'ArgoCD' }
+if ($argocd) {
+    $p = kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' 2>$null
+    Write-Host ''
+    Write-Host '  GitOps'
+    Write-Host "    Argo CD         https://localhost:$($argocd.Port)   (certificat de la CA locale ; non publié par Traefik)"
+    if ($p) {
+        Write-Host ("    Argo CD login   admin / {0}" -f [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)))
+    } else {
+        Write-Host '    Argo CD login   admin / mot de passe déjà changé (Secret initial supprimé)'
+    }
+    Write-Host "    Branche suivie  $ArgoCDBranche"
 }
 $monitoring = @($interfaces | Where-Object { $_.Groupe -eq 'Monitoring' })
 if ($monitoring.Count -gt 0) {

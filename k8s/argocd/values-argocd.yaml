@@ -1,0 +1,68 @@
+# Argo CD pour Collector.shop (chart Helm officiel argo/argo-cd, version figée dans le Makefile).
+# Cluster local minikube : une seule réplique par composant, aucun Ingress.
+# L'interface n'est accessible que par port-forward (make -C k8s/argocd ui), comme
+# les autres consoles d'administration du projet.
+
+configs:
+  cm:
+    # Les ConfigMaps postgres-init et keycloak-realm sont générées par Kustomize à
+    # partir de database/init et keycloak/realm-export.json, hors de k8s/app.
+    # Ces fichiers restent à leur place car Docker Compose les monte aussi.
+    kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
+    # Terminal web dans l'interface : désactivé, kubectl suffit en local.
+    exec.enabled: false
+    # Intervalle de lecture du dépôt Git (aucun webhook GitHub vers un minikube local).
+    timeout.reconciliation: 180s
+
+# Pas de SSO : seul le compte admin local est utilisé (mot de passe initial
+# dans le Secret argocd-initial-admin-secret, affiché par make -C k8s/argocd password).
+dex:
+  enabled: false
+
+# Pas d'envoi de notifications (Slack, e-mail...) depuis un cluster local.
+notifications:
+  enabled: false
+
+server:
+  ingress:
+    enabled: false
+  # Certificat de https://localhost:8443 émis par la CA locale du projet (cert-manager,
+  # k8s/securite), déjà approuvée par le poste : plus d'alerte « non sécurisé ».
+  # Secret argocd-server-tls, rechargé à chaud par argocd-server.
+  certificate:
+    enabled: true
+    domain: localhost
+    issuer:
+      group: cert-manager.io
+      kind: ClusterIssuer
+      name: collector-ca
+    privateKey:
+      algorithm: ECDSA
+      size: 256
+      rotationPolicy: Always
+    usages: [digital signature, key encipherment, server auth]
+  service:
+    type: ClusterIP
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+applicationSet:
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+redis:
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { memory: 128Mi }

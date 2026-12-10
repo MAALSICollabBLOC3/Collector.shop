@@ -39,6 +39,12 @@ spec:
           # Tag fixé dans kustomization.yaml (images:)
           image: ghcr.io/maalsicollabbloc3/collector-frontend
           imagePullPolicy: IfNotPresent
+          # Vide conf.d à CHAQUE démarrage du conteneur, pas seulement à la création
+          # du pod : un emptyDir survit aux redémarrages (liveness, minikube stop/start).
+          # Sans cela, le default.conf généré au démarrage précédent relance le
+          # blocage décrit ci-dessous (apk manifest) et le pod boucle sans fin.
+          # Puis entrypoint et commande d'origine de l'image nginx-unprivileged.
+          command: ["/bin/sh", "-c", "rm -f /etc/nginx/conf.d/* && exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
           ports:
             - name: http
               containerPort: 8080
