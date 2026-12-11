@@ -12,6 +12,7 @@ target/
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
 *.log
+scripts/k6/results/
 
 # Node / Angular
 node_modules/

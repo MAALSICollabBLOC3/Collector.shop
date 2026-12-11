@@ -59,6 +59,16 @@ Le realm et les bases ne sont créés qu'au premier démarrage. Pour tout réini
 
 Le script teste les composants ensemble : disponibilité, refus sans token, CORS, parcours authentifié Keycloak → gateway → clients → PostgreSQL, catalogue (consultation publique, mise en vente par un vendeur, refus des coordonnées).
 
+**Tester la charge de l'API** avec k6 :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1
+# Exemple : 50 utilisateurs publics, 10 utilisateurs authentifiés, 3 minutes
+powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1 -PublicVus 50 -AuthVus 10 -Duration "3m"
+```
+
+Le scénario consulte les catégories, les articles et le profil authentifié. Le rapport est enregistré dans `scripts/k6/results/summary.json` ; les détails sont décrits dans [docs/tests.md](./docs/tests.md).
+
 ## Intégration continue (GitHub Actions)
 
 Un seul workflow est déclenché par les pull requests vers `dev` ou `main` : **Pipeline** (`.github/workflows/pipeline.yml`). Chaque pull request exécute **toute** la CI, en appelant les autres workflows (réutilisables) **dans l'ordre** :

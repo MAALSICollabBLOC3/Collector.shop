@@ -247,6 +247,28 @@ services:
         condition: service_healthy
     networks: [collector]
 
+  k6:
+    image: grafana/k6:1.0.0
+    profiles: ["load"]
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      KEYCLOAK_URL: http://keycloak:8080
+      LOAD_USER: ${LOAD_USER:-acheteur@collector.test}
+      LOAD_PASSWORD: ${LOAD_PASSWORD:-Acheteur#2026}
+      PUBLIC_VUS: ${K6_PUBLIC_VUS:-20}
+      AUTH_VUS: ${K6_AUTH_VUS:-5}
+      LOAD_DURATION: ${K6_DURATION:-1m}
+    volumes:
+      - ../scripts/k6:/scripts:ro
+      - ../scripts/k6/results:/tmp/results
+    command: run /scripts/load-test.js
+    depends_on:
+      gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks: [collector]
+
 volumes:
   postgres-data:
   kafka-data:

@@ -12,6 +12,33 @@
 
 Les tests d'intégration Java utilisent PostgreSQL Testcontainers. Les JWT simulés par Spring Security test permettent d'exercer les autorisations HTTP ; ils ne remplacent pas un test de signature réelle avec Keycloak dans le cluster.
 
+## Tests de charge k6
+
+Le scénario de charge est un test en lecture : consultation publique des catégories et des articles, puis lecture du profil avec un vrai JWT obtenu auprès de Keycloak. Il ne crée ni ne modifie de données métier.
+
+Depuis la racine du dépôt, avec Docker Compose démarré :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1
+```
+
+Paramètres facultatifs :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1 `
+  -PublicVus 50 -AuthVus 10 -Duration "3m"
+```
+
+Sous Linux ou macOS :
+
+```bash
+cd docker
+K6_PUBLIC_VUS=20 K6_AUTH_VUS=5 K6_DURATION=1m \
+  docker compose --profile load run --rm k6
+```
+
+Le rapport détaillé est écrit dans `scripts/k6/results/summary.json`. Le scénario échoue si plus de 1 % des requêtes échouent, si plus de 1 % des assertions échouent ou si le p95 dépasse 1 seconde.
+
 ## Tests statiques Kubernetes
 
 ```bash
