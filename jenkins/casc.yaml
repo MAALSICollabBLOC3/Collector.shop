@@ -1,0 +1,48 @@
+# =============================================================================
+# Jenkins Configuration as Code (JCasC) : toute la configuration de Jenkins.
+# Lue à chaque démarrage. Les valeurs ${...} viennent de jenkins/.env, généré
+# par scripts/jenkins-up.ps1 (jamais commité).
+# =============================================================================
+jenkins:
+  systemMessage: "Collector.shop : CI alternative Jenkins (locale). Le job collector-shop lance les builds et tests du Jenkinsfile."
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false # personne ne peut se créer un compte
+      users:
+        - id: "${JENKINS_ADMIN_ID}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "http://localhost:${JENKINS_PORT:-8085}/"
+
+# Le job est créé automatiquement : il lit le Jenkinsfile sur GitHub (dépôt public,
+# aucun identifiant nécessaire) et vérifie toutes les 5 minutes s'il y a un nouveau commit.
+jobs:
+  - script: |
+      pipelineJob('collector-shop') {
+        description('Builds et tests de Collector.shop (Jenkinsfile), branche ${JENKINS_BRANCHE:-dev}.')
+        properties {
+          pipelineTriggers {
+            triggers {
+              pollSCM { scmpoll_spec('H/5 * * * *') }
+            }
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/MAALSICollabBLOC3/Collector.shop.git') }
+                branch('*/${JENKINS_BRANCHE:-dev}')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
