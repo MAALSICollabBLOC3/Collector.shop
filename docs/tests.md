@@ -18,6 +18,11 @@ Le scénario de charge est un test en lecture : consultation publique des catég
 
 Depuis la racine du dépôt, avec Docker Compose démarré :
 
+```
+kubectl -n collector delete testrun collector-load-test
+kubectl apply -f k8s/app/k6-test-run.yaml
+```
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1
 ```
@@ -28,6 +33,15 @@ Paramètres facultatifs :
 powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1 `
   -PublicVus 50 -AuthVus 10 -Duration "3m"
 ```
+
+Pour tester l'application déployée dans Minikube, laisser le tunnel Minikube actif puis lancer :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1 `
+  -Environnement Minikube
+```
+
+k6 utilise `https://collector.localhost` et `https://auth.collector.localhost`, sans exigence d'import de la CA locale dans le conteneur k6.
 
 Sous Linux ou macOS :
 

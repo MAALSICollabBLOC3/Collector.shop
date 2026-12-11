@@ -24,7 +24,8 @@
                       Secret seulement, puis Argo CD déploie depuis GitHub.
       8. Monitoring : make -C k8s/monitoring install (sauf -SansMonitoring),
                       puis install-headlamp si -AvecHeadlamp.
-      9. Accès      : minikube tunnel + port-forwards en arrière-plan (dont
+      9. k6         : installe k6 Operator et lance le TestRun si -AvecK6.
+      10. Accès     : minikube tunnel + port-forwards en arrière-plan (dont
                       Keycloak admin sur 8180), puis
                       affichage des URLs et des identifiants.
 
@@ -36,6 +37,10 @@
     du cluster) dans kube-system, accessible sur http://localhost:4466.
     Le jeton de connexion affiché donne les droits cluster-admin : réservé au
     minikube local. Compatible avec -SansMonitoring.
+
+.PARAMETER AvecK6
+    Installe k6 Operator dans le namespace k6-operator, puis déploie le
+    ConfigMap et le TestRun de charge depuis k8s/app/k6-test-run.yaml.
 
 .PARAMETER AvecArgoCD
     Déploie l'application en GitOps : installe Argo CD (namespace argocd), qui
@@ -66,6 +71,8 @@
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecHeadlamp
 .EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecK6
+.EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecArgoCD -ArgoCDBranche feat/argocd-gitops
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -Arreter
@@ -77,6 +84,7 @@ param(
     [switch]$SansMonitoring,
     [switch]$AvecHeadlamp,
     [switch]$AvecArgoCD,
+    [switch]$AvecK6,
     [ValidatePattern('^[A-Za-z0-9._/-]+$')]
     [string]$ArgoCDBranche = 'main',
     [switch]$Arreter,
@@ -307,7 +315,7 @@ if ($Arreter) {
 # =============================================================================
 #  1. Outils
 # =============================================================================
-Write-Etape '1/9 Outils'
+Write-Etape '1/10 Outils'
 Update-SessionPath
 Install-Outil 'git' 'Git.Git'
 if (-not (Test-Commande 'docker')) {
@@ -327,14 +335,14 @@ $script:Bash = Get-Bash
 # =============================================================================
 #  2. Docker Desktop
 # =============================================================================
-Write-Etape '2/9 Docker Desktop'
+Write-Etape '2/10 Docker Desktop'
 if (Test-Docker) { Write-Ok 'Docker Desktop démarré' } else { Start-DockerDesktop }
 Confirm-MemoireDocker
 
 # =============================================================================
 #  3. minikube
 # =============================================================================
-Write-Etape '3/9 minikube'
+Write-Etape '3/10 minikube'
 if ($Reinitialiser) {
     Write-Alerte 'Réinitialisation demandée : suppression du cluster minikube (données comprises).'
     if (-not (Confirm-Action 'Supprimer le cluster et en recréer un neuf ?')) { Stop-Script 'Annulé.' }
@@ -401,7 +409,7 @@ function New-StrongSecret {
     -join ($octets | ForEach-Object { $_.ToString('x2') })
 }
 
-Write-Etape '4/9 Secrets'
+Write-Etape '4/10 Secrets'
 $envFile = Join-Path $RepoRoot 'docker/.env'
 if (Test-Path $envFile) {
     $contenu = Get-Content $envFile -Raw
@@ -457,7 +465,7 @@ if (Test-Path $envFile) {
 # L'application est déployée avec les images publiées sur ghcr.io
 # par la pipeline images.yml (pull request vers main), aux tags fixés dans
 # k8s/app/kustomization.yaml. Ce script ne publie jamais d'image.
-Write-Etape '5/9 Images : vérification de leur publication sur ghcr.io'
+Write-Etape '5/10 Images : vérification de leur publication sur ghcr.io'
 # Paires "- name: <image>" / "newTag: <tag>" de la section images:
 $kustomization = Get-Content (Join-Path $RepoRoot 'k8s/app/kustomization.yaml') -Raw
 $paires = [regex]::Matches($kustomization, '(?m)^\s*-\s*name:\s*(\S+)\s*\r?\n\s*newTag:\s*(\S+)')
@@ -481,7 +489,7 @@ if ($absentes.Count -gt 0) {
 # =============================================================================
 #  6. Sécurité et application
 # =============================================================================
-Write-Etape "6/9 Sécurité Kubernetes (cert-manager, Traefik, TLS et nettoyage de l’ancienne Gateway)"
+Write-Etape "6/10 Sécurité Kubernetes (cert-manager, Traefik, TLS et nettoyage de l’ancienne Gateway)"
 Invoke-Make 'k8s/securite' 'deploy'
 Write-Ok 'Socle de sécurité déployé'
 
@@ -520,12 +528,12 @@ if ($AvecArgoCD) {
     # GitOps : Argo CD déploie k8s/app depuis GitHub et le maintient conforme
     # (synchronisation automatique, prune, selfHeal). Le script ne fait que créer
     # le Secret collector-secrets depuis docker/.env, qu'Argo CD ne gère pas.
-    Write-Etape "7/9 Application par Argo CD (namespace argocd) - branche suivie : $ArgoCDBranche"
+    Write-Etape "7/10 Application par Argo CD (namespace argocd) - branche suivie : $ArgoCDBranche"
     Invoke-Make 'k8s/app' 'secrets'
     Invoke-Make 'k8s/argocd' "install apps wait ARGOCD_REVISION=$ArgoCDBranche"
     Write-Ok "Application déployée par Argo CD depuis la branche $ArgoCDBranche"
 } else {
-    Write-Etape '7/9 Application (namespace collector)'
+    Write-Etape '7/10 Application (namespace collector)'
     Invoke-Make 'k8s/app' 'apply wait'
     Write-Ok 'Application déployée'
 }
@@ -546,12 +554,41 @@ if ($kcadmCode -eq 0) {
 }
 
 # =============================================================================
-#  6. Monitoring
+#  8. k6 Operator
+# =============================================================================
+if ($AvecK6) {
+    Write-Etape '8/10 k6 Operator (namespace k6-operator)'
+    helm repo add grafana https://grafana.github.io/helm-charts *> $null
+    if ($LASTEXITCODE -ne 0) { Stop-Script 'Ajout du dépôt Helm Grafana échoué.' }
+    helm repo update grafana *> $null
+    if ($LASTEXITCODE -ne 0) { Stop-Script 'Mise à jour du dépôt Helm Grafana échouée.' }
+    helm upgrade --install k6-operator grafana/k6-operator `
+        --namespace k6-operator --create-namespace --wait --timeout 5m *> $null
+    if ($LASTEXITCODE -ne 0) { Stop-Script 'Installation de k6 Operator échouée.' }
+
+    $crdPrete = $false
+    for ($i = 0; $i -lt 24; $i++) {
+        kubectl get crd testruns.k6.io *> $null
+        if ($LASTEXITCODE -eq 0) { $crdPrete = $true; break }
+        Start-Sleep -Seconds 5
+    }
+    if (-not $crdPrete) { Stop-Script 'La CRD k6.io/TestRun n est pas devenue disponible.' }
+
+    $manifestSource = Join-Path $RepoRoot 'k8s/app/k6-test-run.yaml'
+    kubectl apply -f $manifestSource *> $null
+    if ($LASTEXITCODE -ne 0) { Stop-Script 'Déploiement du ConfigMap/TestRun k6 échoué.' }
+    Write-Ok 'k6 Operator installé ; TestRun lancé'
+} else {
+    Write-Etape '8/10 k6 Operator : ignoré (utilisez -AvecK6)'
+}
+
+# =============================================================================
+#  9. Monitoring
 # =============================================================================
 if ($SansMonitoring) {
-    Write-Etape '8/9 Monitoring : ignoré (-SansMonitoring)'
+    Write-Etape '9/10 Monitoring : ignoré (-SansMonitoring)'
 } else {
-    Write-Etape '8/9 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
+    Write-Etape '9/10 Monitoring (namespace monitoring) - quelques minutes au premier lancement'
     # Mot de passe Grafana : généré seulement à la première installation
     # (le Makefile conserve le secret existant si la variable est vide).
     kubectl -n monitoring get secret grafana-admin *> $null
@@ -564,15 +601,15 @@ if ($SansMonitoring) {
     Write-Ok 'Monitoring déployé'
 }
 if ($AvecHeadlamp) {
-    Write-Etape '8/9 Headlamp (namespace kube-system)'
+    Write-Etape '9/10 Headlamp (namespace kube-system)'
     Invoke-Make 'k8s/monitoring' 'install-headlamp'
     Write-Ok 'Headlamp déployé'
 }
 
 # =============================================================================
-#  7. Accès aux interfaces
+#  10. Accès aux interfaces
 # =============================================================================
-Write-Etape '9/9 Accès (tunnel et port-forwards en arrière-plan)'
+Write-Etape '10/10 Accès (tunnel et port-forwards en arrière-plan)'
 Stop-ProcessusArrierePlan
 $minikubeExe = (Get-Command minikube).Source
 $kubectlExe  = (Get-Command kubectl).Source
@@ -619,6 +656,10 @@ Write-Host '  Application'
 Write-Host '    Site web        https://collector.localhost   (connexion par le bouton du site)'
 Write-Host '    API             https://collector.localhost/api'
 Write-Host '    Compte Keycloak https://auth.collector.localhost/realms/collector/account'
+if ($AvecK6) {
+    Write-Host '    Test k6          kubectl -n collector get testrun, pods'
+    Write-Host '                    Logs : kubectl -n collector logs -l k6_cr=collector-load-test'
+}
 if ($interfaces | Where-Object { $_.Groupe -eq 'Keycloak' }) {
     Write-Host '    Keycloak admin  http://localhost:8180/admin   (port-forward ; non publié par Traefik)'
     Write-Host '    Keycloak login  KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD de docker\.env'
@@ -640,9 +681,11 @@ if ($argocd) {
     $p = kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' 2>$null
     Write-Host ''
     Write-Host '  GitOps'
-    Write-Host "    Argo CD         https://localhost:$($argocd.Port)   (certificat de la CA locale ; non publié par Traefik)"
+    $portArgoCd = $argocd.Port
+    Write-Host "    Argo CD         https://localhost:$portArgoCd   (certificat de la CA locale ; non publié par Traefik)"
     if ($p) {
-        Write-Host ("    Argo CD login   admin / {0}" -f [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)))
+        $motDePasseArgo = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p))
+        Write-Host "    Argo CD login   admin / $motDePasseArgo"
     } else {
         Write-Host '    Argo CD login   admin / mot de passe déjà changé (Secret initial supprimé)'
     }
@@ -653,12 +696,14 @@ if ($monitoring.Count -gt 0) {
     Write-Host ''
     Write-Host '  Monitoring'
     foreach ($pf in $monitoring) {
-        Write-Host ("    {0,-15} http://localhost:{1}" -f $pf.Nom, $pf.Port)
+        Write-Host ("    " + $pf.Nom.PadRight(15) + " http://localhost:" + $pf.Port)
     }
     $u = kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-user}'
     $p = kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}'
     $dec = { param($b) [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) }
-    Write-Host ("    Grafana login   {0} / {1}" -f (& $dec $u), (& $dec $p))
+    $grafanaUser = & $dec $u
+    $grafanaPassword = & $dec $p
+    Write-Host "    Grafana login   $grafanaUser / $grafanaPassword"
     Write-Host '    Dashboards      Grafana > Dashboards > dossier Collector.shop'
     Write-Host '    Logs            Grafana > Explore > Loki : {namespace="collector"}'
 }

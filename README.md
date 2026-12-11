@@ -63,6 +63,8 @@ Le script teste les composants ensemble : disponibilité, refus sans token, CORS
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1
+# Application déjà déployée dans Minikube
+powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1 -Environnement Minikube
 # Exemple : 50 utilisateurs publics, 10 utilisateurs authentifiés, 3 minutes
 powershell -ExecutionPolicy Bypass -File scripts\load-test.ps1 -PublicVus 50 -AuthVus 10 -Duration "3m"
 ```

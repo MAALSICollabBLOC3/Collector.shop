@@ -4,9 +4,11 @@ import { Rate } from 'k6/metrics';
 
 const gatewayUrl = __ENV.GATEWAY_URL || 'http://localhost:8080';
 const keycloakUrl = __ENV.KEYCLOAK_URL || 'http://localhost:8180';
+const apiHost = __ENV.API_HOST || '';
 const publicVUs = Number(__ENV.PUBLIC_VUS || 20);
 const authVUs = Number(__ENV.AUTH_VUS || 5);
 const duration = __ENV.LOAD_DURATION || '1m';
+const apiHeaders = apiHost ? { Host: apiHost } : {};
 
 const publicFailures = new Rate('public_failures');
 const authFailures = new Rate('auth_failures');
@@ -57,20 +59,24 @@ export function setup() {
 }
 
 export default function (data) {
-  const categories = http.get(`${gatewayUrl}/api/catalogue/categories`);
+  const categories = http.get(`${gatewayUrl}/api/catalogue/categories`, {
+    headers: apiHeaders,
+  });
   publicFailures.add(categories.status !== 200);
   check(categories, {
     'categories are public': (r) => r.status === 200,
   });
 
-  const articles = http.get(`${gatewayUrl}/api/catalogue/articles?page=0&taille=20`);
+  const articles = http.get(`${gatewayUrl}/api/catalogue/articles?page=0&taille=20`, {
+    headers: apiHeaders,
+  });
   publicFailures.add(articles.status !== 200);
   check(articles, {
     'articles are public': (r) => r.status === 200,
   });
 
   const profile = http.get(`${gatewayUrl}/api/clients/me`, {
-    headers: { Authorization: `Bearer ${data.token}` },
+    headers: { ...apiHeaders, Authorization: `Bearer ${data.token}` },
   });
   authFailures.add(profile.status !== 200);
   check(profile, {
@@ -81,6 +87,10 @@ export default function (data) {
 }
 
 export function handleSummary(summary) {
+  if (summary.setup_data) {
+    delete summary.setup_data.token;
+  }
+
   return {
     '/tmp/results/summary.json': JSON.stringify(summary, null, 2),
   };

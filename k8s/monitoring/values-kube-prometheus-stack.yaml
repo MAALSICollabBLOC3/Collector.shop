@@ -22,6 +22,7 @@ grafana:
 prometheus:
   prometheusSpec:
     retention: 7d
+    enableRemoteWriteReceiver: true
     serviceMonitorSelectorNilUsesHelmValues: false
     # Charge toutes les PrometheusRule du cluster, et pas seulement celles qui
     # ont le label release=monitoring (voir prometheus-rules.yaml).

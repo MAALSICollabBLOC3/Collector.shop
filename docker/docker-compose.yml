@@ -261,6 +261,9 @@ services:
     volumes:
       - ../scripts/k6:/scripts:ro
       - ../scripts/k6/results:/tmp/results
+    extra_hosts:
+      - "collector.localhost=host-gateway"
+      - "auth.collector.localhost=host-gateway"
     command: run /scripts/load-test.js
     depends_on:
       gateway:

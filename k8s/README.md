@@ -34,6 +34,8 @@ Depuis PowerShell à la racine du dépôt :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1
+# Installation et lancement du TestRun k6 Operator
+powershell -ExecutionPolicy Bypass -File scripts\k8s-up.ps1 -AvecK6
 ```
 
 Le script installe les outils absents, vérifie Docker Desktop, démarre Minikube avec Calico, installe cert-manager et Traefik, crée la CA locale et le certificat TLS, retire une éventuelle ancienne release Helm Gateway, déploie les services métier et le monitoring (sauf option contraire), puis démarre `minikube tunnel` et les port-forwards. Il affiche à la fin les liens et identifiants (voir [Accès aux interfaces](#accès-aux-interfaces)).
