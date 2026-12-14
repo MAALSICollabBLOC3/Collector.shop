@@ -47,3 +47,7 @@ configMapGenerator:
   - name: dashboard-collector-keycloak
     files:
       - collector-keycloak.json
+  # Test de charge k6 : VUs, requêtes, erreurs et latence
+  - name: dashboard-collector-k6
+    files:
+      - collector-k6.json

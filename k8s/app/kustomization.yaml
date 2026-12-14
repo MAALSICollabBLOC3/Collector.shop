@@ -58,10 +58,10 @@ patches:
 
 images:
   - name: ghcr.io/maalsicollabbloc3/collector-clients
-    newTag: 6652db5
+    newTag: b4c28d1
   - name: ghcr.io/maalsicollabbloc3/collector-catalogue
-    newTag: 6652db5
+    newTag: b4c28d1
   - name: ghcr.io/maalsicollabbloc3/collector-frontend
-    newTag: 6652db5
+    newTag: b4c28d1
   - name: ghcr.io/maalsicollabbloc3/collector-chat
-    newTag: 6652db5
+    newTag: b4c28d1
